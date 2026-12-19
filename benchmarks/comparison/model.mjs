@@ -1,6 +1,15 @@
 /** Descriptive comparisons of saved batches. No significance tests or performance gates. */
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 const text=v=>typeof v==='string'?v.slice(0,2000):'';
+const validIdentifier=value=>typeof value==='string'&&/^[a-z0-9_-]{1,80}$/.test(value);
+// Keep the same ordered fields for duplicate detection, joining and export.
+function workload({implementation,operation,size,problem,ordering}){
+ const identity={implementation,operation,size};
+ if(problem!==undefined)identity.problem=problem;
+ if(ordering!==undefined)identity.ordering=ordering;
+ return identity;
+}
+const workloadKey=row=>JSON.stringify(workload(row));
 export const median=values=>{const a=[...values].sort((x,y)=>x-y),m=Math.floor(a.length/2);return a.length%2?a[m]:a[m-1]+(a[m]-a[m-1])/2;};
 export function normalize(raw,label='Snapshot'){
  if(!raw||raw.schema_version!==1||!Array.isArray(raw.results)||raw.results.length>20000||!Array.isArray(raw.implementations))throw new Error('Expected a schema-version-1 benchmark report.');
@@ -9,10 +18,12 @@ export function normalize(raw,label='Snapshot'){
   return {id:i.id,name:text(i.name)||i.id,status:text(i.status),toolchain:text(i.toolchain),build_commands:Array.isArray(i.build_commands)?i.build_commands.filter(Array.isArray).map(c=>c.map(text)):[]};
  });
  const keys=new Set();const rows=raw.results.map(r=>{
-  if(!r||!ids.has(r.implementation)||typeof r.operation!=='string'||!/^[a-z0-9_-]{1,80}$/.test(r.operation)||!Number.isSafeInteger(r.size)||r.size<0)throw new Error('Invalid workload identity.');
-  const key=JSON.stringify([r.implementation,r.operation,r.size]);if(keys.has(key))throw new Error('Duplicate workload identity.');keys.add(key);
+  if(!r||!ids.has(r.implementation)||!validIdentifier(r.operation)||!Number.isSafeInteger(r.size)||r.size<0||
+     (r.problem!==undefined&&!validIdentifier(r.problem))||
+     (r.ordering!==undefined&&!validIdentifier(r.ordering)))throw new Error('Invalid workload identity.');
+  const key=workloadKey(r);if(keys.has(key))throw new Error('Duplicate workload identity.');keys.add(key);
   if(!['passed','failed','skipped','unavailable'].includes(r.status))throw new Error('Invalid row status.');
-  const row={implementation:r.implementation,operation:r.operation,size:r.size,status:text(r.status),samples:[]};
+  const row={...workload(r),status:text(r.status),samples:[]};
   if(row.status!=='passed')return row;
   if(!Array.isArray(r.samples)||r.samples.length<1||r.samples.length>10000)throw new Error('A passed row needs recorded samples.');
   row.samples=r.samples.map(s=>{
@@ -44,9 +55,9 @@ export function compare(base,candidate){
  if(base.dirty!==false||candidate.dirty!==false)warnings.push('At least one source state is dirty or unspecified; a commit alone does not identify all measured code.');
  if(!base.revision||!candidate.revision)warnings.push('Recorded Git revision is missing.');
  else if(base.revision===candidate.revision)warnings.push('Both snapshots record the same Git revision; this is not evidence of a commit-to-commit change.');
- const key=r=>JSON.stringify([r.implementation,r.operation,r.size]),a=new Map(base.rows.map(r=>[key(r),r])),b=new Map(candidate.rows.map(r=>[key(r),r]));
+ const a=new Map(base.rows.map(r=>[workloadKey(r),r])),b=new Map(candidate.rows.map(r=>[workloadKey(r),r]));
  const rows=[...new Set([...a.keys(),...b.keys()])].map(k=>{
-  const before=a.get(k),after=b.get(k),identity=before||after,row={implementation:identity.implementation,operation:identity.operation,size:identity.size,before,after,warnings:[],ratio:null,change:null,envelope:null};
+  const before=a.get(k),after=b.get(k),row={...workload(before||after),before,after,warnings:[],ratio:null,change:null,envelope:null};
   if(!before||!after){row.state=!before?'missing baseline':'missing candidate';return row;}
   if(before.status!=='passed'||after.status!=='passed'){row.state=`baseline ${before.status}; candidate ${after.status}`;return row;}
   if(blocked.length){row.state='incompatible metadata';return row;}
@@ -65,6 +76,6 @@ export function compare(base,candidate){
 // Exports contain numerical results and validated hashes only, never arbitrary input metadata.
 export function exportComparison(base,candidate,result){
  return {schema_version:1,kind:'descriptive_snapshot_comparison',baseline:{revision:base.revision,source_sha256:base.source_sha256,dirty:base.dirty},candidate:{revision:candidate.revision,source_sha256:candidate.source_sha256,dirty:candidate.dirty},
-  warnings:result.warnings,blocked:result.blocked,rows:result.rows.map(r=>({implementation:r.implementation,operation:r.operation,size:r.size,state:r.state,warnings:r.warnings,ratio:r.ratio,change_percent:r.change,observed_range_envelope:r.envelope,
+  warnings:result.warnings,blocked:result.blocked,rows:result.rows.map(r=>({...workload(r),state:r.state,warnings:r.warnings,ratio:r.ratio,change_percent:r.change,observed_range_envelope:r.envelope,
    baseline:r.before?{status:r.before.status,samples:r.before.samples}:null,candidate:r.after?{status:r.after.status,samples:r.after.samples}:null}))};
 }
