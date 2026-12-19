@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "capture_method": "clean-checkout-v1",
+  "revision": "95d6816de70e827b8d0458b924ba41485a2b546d",
+  "source_tree": "dd3310950e6a982344c36c0d9ec4937a596cb7e0",
+  "command": [
+    "python3",
+    "benchmarks/run.py",
+    "--suite",
+    "full",
+    "--samples",
+    "3",
+    "--seed",
+    "17",
+    "--operations",
+    "add",
+    "subtract",
+    "scale",
+    "transpose",
+    "multiply",
+    "trace",
+    "determinant",
+    "--profiles",
+    "--require-all",
+    "--output",
+    "<output>"
+  ],
+  "python_version": "3.11.17",
+  "artifacts": {
+    "profiles/assembly/sample.txt": "c0d539275bd7780daacde6e70775f627903c30624d4563c2a2b463a0b9360cc8",
+    "profiles/c/sample.txt": "026169927a9412fb0d77ef535e1637e428b597c5550046abc158cf721acb59a1",
+    "profiles/cpp/sample.txt": "f632f987e0b5b4f2301382a075bf382be3183c303c88e67f87d6f13ade99e878",
+    "profiles/csharp/sample.txt": "7f936362cae72ee7abbcf14da3f48dacdd2ce0c63b0dcb858bca21b086aa694b",
+    "profiles/fsharp/sample.txt": "78f922c29c7a58c49be497db74d666a8a1244e0df8d91876a807cc74aa50dc56",
+    "profiles/go/cpu.raw.txt": "744ab1829699f8901683659fadb2003b292ae13697fb9fb7f478672714b16e6c",
+    "profiles/julia/samples.json": "5ff15270f4d92814535fb9d18fd20bd55363c99adc2d38b0acd04268a48cf93b",
+    "profiles/python/samples.json": "4442039af71d585e97f3ea81b033d8f88a2ffa5ba4adf166fc5db3e628383682",
+    "profiles/rust/sample.txt": "274e8376e3f5cbc072e4d8d6d8aa709a9af9be95d387f15d643f2ceedd399b26",
+    "profiles/typescript/profile.cpuprofile": "367f6fa6257eff121665cdd21ff3f6baccd265c95657a4cb6d387e30e943ea1a",
+    "profiles/wasm/profile.cpuprofile": "ad216fbf5dd59a44cf4d5001461ebe055b661c8479591bc525f688f773a6042a",
+    "results.json": "76bfb4b4b0612bdf8c4ebac1b17ce7d8fe6a5f6a88041a843beb16713496c348"
+  }
+}

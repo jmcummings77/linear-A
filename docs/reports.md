@@ -87,8 +87,9 @@ capture omitted Git provenance. Those reports retain their disclosed limitations
 
 New published captures require committed source and a clean checkout, build in
 a fresh clone, and preserve a recoverable commit, invocation, and artifact hashes.
-The [saved multigrid report](../benchmarks/reports/multigrid/provenance.json) records
-its clean source commit, source tree, command, and artifact hashes.
+The [main comparison](../benchmarks/reports/latest/provenance.json) and
+[multigrid](../benchmarks/reports/multigrid/provenance.json) capture records
+include the source commit, source tree, command, and artifact hashes.
 See the [capture workflow](../benchmarks/README.md#publishing-reproducible-source-records).
 The [benchmark guide](../benchmarks/README.md) contains commands and profiling
 details; the [runner protocol](../benchmarks/PROTOCOL.md) defines portable inputs,

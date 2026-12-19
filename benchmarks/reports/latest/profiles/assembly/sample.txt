@@ -1,22 +1,19 @@
 Analysis of sampling runner every 1 millisecond
 
 Call graph:
-    1635 Thread_1 DispatchQueue_1: com.apple.main-thread (serial)
-      1635 start  (in dyld) + 6992  [0x18068be00]
-        1635 main  (in runner) + 804  [0x104ef1da8]  runner.c:139
-          1633 one_iteration  (in runner) + 48  [0x104ef2540]  runner.c:103
-          + 1633 execute  (in runner) + 268  [0x104ef24ac]  runner.c:57
-          +   1567 m_multiply  (in runner) + 364  [0x104ef117c]  matrix.c:177
-          +   ! 1567 m_asm_multiply  (in runner) + 28,40,...  [0x104ef26b4,0x104ef26c0,...]
-          +   39 execute  (in runner) + 268  [0x104ef24ac]  runner.c:57
-          +   ! 21 m_multiply  (in runner) + 156,152,...  [0x104ef10ac,0x104ef10a8,...]  matrix.c:168
-          +   ! 18 m_multiply  (in runner) + 228,212  [0x104ef10f4,0x104ef10e4]  matrix.c:170
-          +   20 m_multiply  (in runner) + 376  [0x104ef1188]  matrix.c:186
-          +   ! 18 finish  (in runner) + 92,76,...  [0x104ef0dd0,0x104ef0dc0,...]  matrix.c:102
-          +   ! 1 finish  (in runner) + 104  [0x104ef0ddc]  matrix.c:0
-          +   ! 1 finish  (in runner) + 0  [0x104ef0d74]  matrix.c:101
-          +   7 m_multiply  (in runner) + 292  [0x104ef1134]  matrix.c:174
-          +     7 _platform_memset  (in libsystem_platform.dylib) + 140,152  [0x180a5311c,0x180a53128]
-          2 one_iteration  (in runner) + 152  [0x104ef25a8]  runner.c:108
-            2 m_free  (in runner) + 32  [0x104ef05a4]  matrix.c:56
-              2 _xzm_free_outlined  (in libsystem_malloc.dylib) + 48,384  [0x18086f444,0x18086f594]
+    1696 Thread_1 DispatchQueue_1: com.apple.main-thread (serial)
+      1696 start  (in dyld) + 6992  [0x188a17e00]
+        1696 main  (in runner) + 1708  [0x1028ae07c]  runner.c:247
+          1696 one_iteration  (in runner) + 156  [0x1028b1f20]  runner.c:182
+            1695 execute  (in runner) + 584  [0x1028b18b8]  runner.c:63
+            + 1652 m_multiply  (in runner) + 364  [0x10289d1cc]  matrix.c:195
+            + ! 1652 m_asm_multiply  (in runner) + 40,60,...  [0x1028b254c,0x1028b2560,...]
+            + 28 execute  (in runner) + 584  [0x1028b18b8]  runner.c:63
+            + ! 17 m_multiply  (in runner) + 140,156,...  [0x10289d0ec,0x10289d0fc,...]  matrix.c:186
+            + ! 11 m_multiply  (in runner) + 212,228,...  [0x10289d134,0x10289d144,...]  matrix.c:188
+            + 13 m_multiply  (in runner) + 376  [0x10289d1d8]  matrix.c:214
+            + ! 13 finish  (in runner) + 76,92  [0x10289ce10,0x10289ce20]  matrix.c:120
+            + 2 m_multiply  (in runner) + 292  [0x10289d184]  matrix.c:192
+            +   2 _platform_memset  (in libsystem_platform.dylib) + 140,156  [0x188ddf11c,0x188ddf12c]
+            1 execute  (in runner) + 84  [0x1028b16c4]  runner.c:62
+              1 _platform_strcmp$VARIANT$Base  (in libsystem_platform.dylib) + 0  [0x188de0730]

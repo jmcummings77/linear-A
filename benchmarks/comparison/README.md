@@ -41,9 +41,10 @@ multiple runs recording the same revision; it is not a fabricated before/after
 experiment. Verification-only reports without timing rows are omitted from the
 catalog. Nothing here rewrites historical measurement JSON or raw profiles.
 
-The publication gate checks that every snapshot embedded in the public catalog
-matches the public projection of a report under `benchmarks/reports/`, whose
-source provenance and measurement artifacts are checked separately. After
+The publication gate matches each report with timing rows under
+`benchmarks/reports/` to exactly one snapshot in the public catalog. It checks
+the public data, including JSON types, independently of labels and display order.
+The source provenance and measurement artifacts are checked separately. After
 replacing a saved run, regenerate the catalog with `benchmarks/compare.py
 --catalog` and run `python3 benchmarks/check_provenance.py`. Arbitrary file and
 Git-ref comparisons remain available for local exports.
