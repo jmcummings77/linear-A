@@ -14,27 +14,19 @@ import statistics
 import time
 
 import run
-from reference import ensure, finite_number
 from publication import PublicSanitizer
 from report import json_for_html
 from report_design import apply_report_design
-from sparse_reference import fixtures as csr_fixtures, protocol_fixtures, protocol, check_result as check_csr, diffusion, multiply
-from gmres_reference import fixtures as gmres_fixtures, check_result as check_gmres
-from ilu_reference import fixtures as ilu_fixtures
-from cholesky_reference import fixtures as cholesky_fixtures
-from amd_reference import fixtures as amd_fixtures
-from ic0_reference import fixtures as ic0_fixtures
-from multigrid_reference import fixtures as multigrid_fixtures
-from ordering_reference import fixtures as ordering_fixtures, check_solve as check_ordering_solve
+from fixture_registry import sparse_fixtures as fixtures
+from reference import ensure, finite_number
+from sparse_reference import protocol, check_result as check_csr, diffusion, multiply
+from gmres_reference import check_result as check_gmres
+from ordering_reference import check_solve as check_ordering_solve
 from wasm_publication import sanitize_live_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
 
-
-def fixtures(*, browser=False):
-    cases = csr_fixtures()+gmres_fixtures()+ilu_fixtures()+ordering_fixtures()+cholesky_fixtures()+amd_fixtures()+ic0_fixtures()+multigrid_fixtures()
-    return cases if browser else cases + protocol_fixtures()
 
 def check_result(actual,case):
     if case["op"].startswith("chol_"):

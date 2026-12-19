@@ -15,21 +15,17 @@ import subprocess
 import sys
 import time
 
-from reference import OPERATIONS, fixtures as arithmetic_fixtures, assert_result, benchmark_checksum, finite_number
-from eigen_reference import eigen_fixtures, generated_eigen, eigen_spectrum, assert_eigen_result
-from general_eigen_reference import general_eigen_fixtures, generated_general_eigen, general_eigen_spectrum, assert_general_eigen_result
-from solve_reference import solve_fixtures
-from pseudoinverse_reference import pseudoinverse_fixtures, assert_inverse_result
-from ridge_reference import ridge_fixtures, assert_ridge_result
-from svd_reference import svd_fixtures, assert_svd_result
-from vector_reference import vector_fixtures, vector_inputs, vector_expected
+from fixture_registry import dense_fixtures as fixtures
+from reference import OPERATIONS, assert_result, benchmark_checksum, finite_number
+from eigen_reference import generated_eigen, eigen_spectrum, assert_eigen_result
+from general_eigen_reference import generated_general_eigen, general_eigen_spectrum, assert_general_eigen_result
+from pseudoinverse_reference import assert_inverse_result
+from ridge_reference import assert_ridge_result
+from svd_reference import assert_svd_result
+from vector_reference import vector_inputs, vector_expected
 from publication import PublicSanitizer
 
 OPERATIONS = (*OPERATIONS, "eigen_symmetric", "eigen_general", "cross", "rotation2d", "rotation3d")
-
-
-def fixtures():
-    return arithmetic_fixtures() + eigen_fixtures() + general_eigen_fixtures() + vector_fixtures() + solve_fixtures() + svd_fixtures() + pseudoinverse_fixtures() + ridge_fixtures()
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / ".build"
