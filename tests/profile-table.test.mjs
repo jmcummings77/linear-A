@@ -46,7 +46,7 @@ test('frame search includes parent source paths, handles no matches, and paginat
   page.search('missing-function');assert.equal(page.rows().length,0);assert.match(page.get('profile-frame-count').textContent,/0 of 0/);
 });
 
-function graphHarness(){
+function graphHarness(html=template){
  const ids=['flames','profile-viewport','profile-empty','profile-note','profile','view','reset','profile-search','profile-frames','profile-frame-count','profile-more','tooltip'],nodes=new Map(ids.map(id=>[id,new Element()])),events=new Map(),get=id=>nodes.get(id);
  for(const node of nodes.values())node.style={};
  const canvas=get('flames'),viewport=get('profile-viewport');
@@ -59,9 +59,46 @@ function graphHarness(){
  get('profile').value='c';get('view').value='flame';get('view').options=[{},{}];
  const profiles=[{implementation:'c',chronological:true,status:'available',stacks:[Array.from({length:40},(_,i)=>i?'frame '+i:'root')],weights:[10]},{implementation:'wasm',chronological:true,status:'available',stacks:[['root','wm_multiply',...Array.from({length:30},(_,i)=>'wasm '+i)]],weights:[5]}];
  const context={profiles,data:{profiles},document:{documentElement:{}},$:get,devicePixelRatio:1,innerWidth:1000,innerHeight:800,el(tag,text,cls){const node=new Element();node.tag=tag;node.className=cls;if(text!==undefined)node.textContent=text;return node;},getComputedStyle:()=>({getPropertyValue:name=>name==='--flame-lightness'?'70':name==='--flame-saturation'?'60':'#777'}),addEventListener:(name,handler)=>events.set(name,handler)};
- vm.createContext(context);vm.runInContext(template.slice(template.indexOf('let zoom=[],rects=[];'),template.indexOf('const sectionLinks=')),context);
+ vm.createContext(context);vm.runInContext(html.slice(html.indexOf('let zoom=[],rects=[];'),html.indexOf('const sectionLinks=')),context);
  return {get,viewport,canvas,context,event:name=>events.get(name)(),rects:()=>vm.runInContext('rects',context),search(value){get('profile-search').value=value;get('profile-search').oninput();}};
 }
+
+test('stack notes follow the selected profile and never borrow the timing provenance',()=>{
+ const page=graphHarness();
+ Object.assign(page.context.data,{created_at:'timing date',revision:'timing revision',dirty:true});
+ const profile=page.context.profiles[0];
+ Object.assign(profile,{
+   created_at:'2026-10-03T04:16:00Z',revision:'14462ce06d0e610c7eed1d6a6f4291a55288e31e',dirty:true,
+   workload:{operation:'cross',size:3,iterations:12},note:'CPU samples'
+ });
+ const note=()=>page.get('profile-note').textContent;
+ page.get('profile').onchange();
+ assert.match(note(),/cross 3D vectors, 12 iterations · CPU samples/);
+ assert.match(note(),/Profile captured 2026-10-03T04:16:00Z · revision 14462ce06d0e \(working changes\)/);
+ profile.dirty=false;
+ page.get('reset').onclick();
+ assert.match(note(),/revision 14462ce06d0e · 1 stack samples\/groups/);
+ page.get('profile').value='wasm';
+ page.get('profile').onchange();
+ assert.equal(note(),'1 stack samples/groups · 5.0 ms of recorded weight');
+});
+
+test('the published vector report displays the source for each separately captured profile',()=>{
+ const html=readFileSync(new URL('../benchmarks/reports/vectors/index.html',import.meta.url),'utf8');
+ const data=JSON.parse(html.match(/<script [^>]*id="data"[^>]*>(.*?)<\/script>/s)[1]);
+ const page=graphHarness(html);
+ const available=data.profiles.filter(p=>p.status==='available'&&p.stacks.length);
+ assert.ok(available.length>0);
+ page.context.profiles.splice(0,page.context.profiles.length,...available);
+ for(const profile of available){
+   page.get('profile').value=profile.implementation;
+   page.get('profile').onchange();
+   const note=page.get('profile-note').textContent;
+   if(profile.created_at) assert.ok(note.includes('Profile captured '+profile.created_at));
+   if(profile.revision) assert.ok(note.includes('revision '+profile.revision.slice(0,12)));
+   assert.equal(note.includes('(working changes)'),profile.dirty===true);
+ }
+});
 
 test('deep flame roots start visible and remain visible after reset, profile changes and frame zoom',()=>{
  const page=graphHarness(),viewport=page.viewport;

@@ -25,10 +25,10 @@ sharing explicit.** No implementation calls BLAS, NumPy, or another numerical
 library. ARM64 assembly uses C for allocation, validation, ownership, and
 selected algorithms. WebAssembly compiles the C implementation and exposes it
 through a JavaScript API. C++ shares C kernels for general eigendecomposition,
-system factorization, and SVD; newer sparse algorithms document their sharing
-in their contracts. These boundaries matter when interpreting performance:
-assembly timings include C support work, and WebAssembly timings include
-JavaScript dispatch and the bridge.
+system factorization, and SVD. ARM64, C++, and WebAssembly all use the
+[C multigrid kernel](../ports/MULTIGRID.md). When interpreting performance,
+remember that assembly timings include C support work and WebAssembly timings
+include JavaScript dispatch and the bridge.
 
 ## Find the mathematical contract
 
