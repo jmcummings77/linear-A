@@ -239,9 +239,9 @@ public sealed class SparseCholesky
             throw new ArgumentException("Invalid Cholesky right-hand side.");
         }
         var x = (double[])b.Clone();
-        var rowOffsets = lower.RowOffsets;
-        var columnIndices = lower.ColumnIndices;
-        var values = lower.Values;
+        var rowOffsets = lower.RowOffsetsSpan;
+        var columnIndices = lower.ColumnIndicesSpan;
+        var values = lower.ValuesSpan;
 
         // Forward substitution: L y = b. Each sorted lower row ends in its diagonal.
         for (int row = 0; row < Size; row++)
