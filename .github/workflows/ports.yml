@@ -65,7 +65,9 @@ jobs:
           dotnet restore --locked-mode
           dotnet test --configuration Release --no-restore
       - name: Test F# library
-        run: dotnet fsi ports/fsharp/tests.fsx
+        run: |
+          dotnet restore ports/fsharp/Runner.fsproj --locked-mode
+          dotnet fsi ports/fsharp/tests.fsx
       - name: Test Rust library and runner
         run: cargo test --locked --manifest-path ports/rust/Cargo.toml
       - name: Test Go library and runner
