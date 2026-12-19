@@ -1,0 +1,4 @@
+#!/bin/sh
+# Each verification case starts a new process. Limit per-case compilation
+# here only. Library tests, package consumers and timings use normal Julia.
+exec julia --compile=min -O0 "$@"

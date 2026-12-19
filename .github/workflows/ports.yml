@@ -121,10 +121,16 @@ jobs:
       - name: Verify multiplication locality kernels with sanitizers
         run: python3 experiments/matmul-locality/run.py --verify-only --sanitize
       - name: Build and verify all eleven runners
+        env:
+          JULIA: ${{ github.workspace }}/.github/scripts/julia-check
         run: python3 benchmarks/run.py --verify-only --require-all --output .build/reports/verification
       - name: Verify CSR and conjugate gradient across all eleven ports
+        env:
+          JULIA: ${{ github.workspace }}/.github/scripts/julia-check
         run: python3 benchmarks/sparse.py --no-build --verify-only --require-all
       - name: Check generated numerical properties across all eleven ports
+        env:
+          JULIA: ${{ github.workspace }}/.github/scripts/julia-check
         run: python3 benchmarks/bugfinding.py --no-build --seeds 2
       - name: Upload generated-case diagnostics
         if: always()
@@ -135,6 +141,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Verify determinant algorithms on general and SPD inputs
+        env:
+          JULIA: ${{ github.workspace }}/.github/scripts/julia-check
         run: python3 benchmarks/determinants.py --no-build --verify-only --require-all --output .build/reports/determinant-verification
       - name: Test release metadata and archive boundaries
         run: python3 -m unittest discover -s tests/release -v
