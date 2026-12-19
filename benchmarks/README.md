@@ -24,7 +24,9 @@ directory page is generated from `pages/template.html` and the saved run metadat
 
 The repository also includes the [saved HTML](reports/latest/index.html),
 its [measurement data](reports/latest/results.json), and sanitized raw profiles.
-Download the HTML file to use it offline. The **Publish reports** workflow copies
+Download the HTML file to read the saved report offline. If your browser blocks
+live checks on local files, [serve the report locally](#live-webassembly-in-the-report).
+The **Publish reports** workflow copies
 these saved files to GitHub Pages when they change on `main`, without rebuilding
 the libraries or rerunning measurements. It can also be run manually from Actions.
 
@@ -362,6 +364,17 @@ function identifiers. These samples do not describe browser execution or give
 exact durations for each JavaScript-to-WebAssembly call.
 
 ## Live WebAssembly in the report
+
+Some browsers block the WebAssembly worker when you open a `file://` URL.
+To run live checks offline, start a local server from the repository root.
+This command serves only the saved reports and listens only on your computer.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory benchmarks/reports
+```
+
+Open [the local main report](http://127.0.0.1:8000/latest/) and select
+**Run correctness checks**. Stop the server with Ctrl+C when you're done.
 
 The live controls execute the C-backed WebAssembly API in your current browser.
 Choose the math checks to run the fixtures embedded in that report, or choose addition,
