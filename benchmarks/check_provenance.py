@@ -214,6 +214,9 @@ def check_reports(repo_root=ROOT, report_paths=None):
         if not directory.is_absolute():
             directory = repo_root / directory
         try:
+            # Canonicalize parent aliases (e.g. macOS /tmp -> /private/tmp)
+            # like repo_root, keeping the report itself subject to symlink checks.
+            directory = directory.parent.resolve() / directory.name
             relative = (directory / "results.json").relative_to(repo_root).as_posix()
             if (directory / "provenance.json").exists() or (directory / "provenance.json").is_symlink():
                 validate_report(directory, repo_root)
