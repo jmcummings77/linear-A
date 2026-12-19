@@ -16,6 +16,7 @@ import cholesky_bench
 import amd_bench
 import ic0_bench
 import multigrid_bench
+from reference import ensure
 from report_design import render_directory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,41 +53,41 @@ def refresh():
         if path.parent.name == 'multigrid':
             live = embedded(path, 'live')
             multigrid_bench.render(data, path, live_override=live, published=True)
-            assert embedded(path, 'live') == live
+            ensure(embedded(path, 'live') == live, f'Embedded live changed in {path}')
         elif path.parent.name == 'ic0':
             live = embedded(path, 'live')
             ic0_bench.render(data, path, live_override=live, published=True)
-            assert embedded(path, 'live') == live
+            ensure(embedded(path, 'live') == live, f'Embedded live changed in {path}')
         elif path.parent.name == 'amd':
             live = embedded(path, 'live')
             amd_bench.render(data, path, live_override=live, published=True)
-            assert embedded(path, 'live') == live
+            ensure(embedded(path, 'live') == live, f'Embedded live changed in {path}')
         elif path.parent.name == 'cholesky':
             live = embedded(path, 'live')
             cholesky_bench.render(data, path, live_override=live, published=True)
-            assert embedded(path, 'live') == live
+            ensure(embedded(path, 'live') == live, f'Embedded live changed in {path}')
         elif path.parent.name == 'ordering':
             live = embedded(path, 'live')
             ordering_bench.render(data, path, live_override=live, published=True)
-            assert embedded(path, 'live') == live
+            ensure(embedded(path, 'live') == live, f'Embedded live changed in {path}')
         elif path.parent.name in ('sparse', 'gmres', 'ilu'):
             live = embedded(path, 'live')
             sparse.render(data, path, live_override=live, published=True)
-            assert embedded(path, 'live') == live
+            ensure(embedded(path, 'live') == live, f'Embedded live changed in {path}')
         else:
             live = embedded(path, 'live-data')
             report.render(data, path, live_override=live, published=True)
-            assert embedded(path, 'live-data') == live
-        assert embedded(path, 'data') == data, f'Recorded data changed in {path}'
+            ensure(embedded(path, 'live-data') == live, f'Embedded live-data changed in {path}')
+        ensure(embedded(path, 'data') == data, f'Recorded data changed in {path}')
         count += 1
     path = ROOT / 'applications/index.html'
     bundle = embedded(path, 'bundle')
     module('playground_build', 'applications/build.py').render(bundle, path)
-    assert embedded(path, 'bundle') == bundle
+    ensure(embedded(path, 'bundle') == bundle, f'Embedded bundle changed in {path}')
     path = ROOT / 'benchmarks/comparison/index.html'
     snapshots = embedded(path, 'snapshots')
     compare.render([(item['label'], item['data']) for item in snapshots], path, published=True)
-    assert embedded(path, 'snapshots') == snapshots
+    ensure(embedded(path, 'snapshots') == snapshots, f'Embedded snapshots changed in {path}')
     for name in STUDIES:
         directory = ROOT / 'experiments' / name / 'results'
         data = json.loads((directory / 'results.json').read_text())
@@ -99,7 +100,7 @@ def refresh():
                 study.render(data, directory, published=True)
             else:
                 study.render(data, directory / 'index.html')
-        assert embedded(directory / 'index.html', 'data') == data
+        ensure(embedded(directory / 'index.html', 'data') == data, f'Recorded data changed in {directory}')
     render_directory()
     if before != measurements():
         raise AssertionError('A measurement JSON file changed during presentation refresh')

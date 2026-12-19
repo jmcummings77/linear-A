@@ -1,8 +1,10 @@
 """Independent ordering fixtures and permutation identities (zero-based new-to-old)."""
-from sparse_reference import csr,dense_csr,multiply
+from reference import ensure
+from sparse_reference import csr, dense_csr, multiply, norm, checked_values, true_residual
 
 def rcm(a):
-    n=a['rows'];assert n==a['cols']
+    n = a['rows']
+    ensure(n == a['cols'], 'ordering needs a square matrix')
     # Build edge pairs, then use explicit breadth-first frontiers.
     edges=set()
     for i in range(n):
@@ -23,7 +25,7 @@ def rcm(a):
     return order[::-1]
 
 def permute(a,p):
-    assert len(p)==a['rows']==a['cols'] and sorted(p)==list(range(len(p)))
+    ensure(len(p) == a['rows'] == a['cols'] and sorted(p) == list(range(len(p))), 'invalid permutation')
     inverse={old:new for new,old in enumerate(p)};rp=[0];ci=[];values=[]
     for old in p:
         row={inverse[a['indices'][k]]:a['values'][k] for k in range(a['offsets'][old],a['offsets'][old+1])}
@@ -54,12 +56,14 @@ def fixtures():
         cases.append(dict(name=op+' original residual',op=op,a=a,b=[6,8],expected=[1,2],invalid=False,options=dict(rtol=1e-10,atol=0,limit=100)))
     return cases
 
-def check_solve(actual,case):
-    from sparse_reference import norm
-    assert set(actual)=={'rows','cols','values'} and actual['rows']==1
-    v=actual['values'];n=case['a']['rows'];assert len(v)==n+1 and actual['cols']==len(v)
-    assert isinstance(v[0],(int,float)) and int(v[0])==v[0] and 0<=v[0]<=case['options']['limit']
-    x=v[1:];assert all(__import__('math').isfinite(t) for t in x)
-    assert norm([b-y for b,y in zip(case['b'],multiply(case['a'],x))])<=max(case['options']['atol'],case['options']['rtol']*norm(case['b']))*(1+1e-5)+1e-300
-    assert all(abs(a-b)<1e-7*max(1,abs(b)) for a,b in zip(x,case['expected']))
+def check_solve(actual, case):
+    v = checked_values(actual)
+    options = case['options']
+    ensure(len(v) == case['a']['rows'] + 1, 'incorrect ordered solution shape')
+    ensure(int(v[0]) == v[0] and 0 <= v[0] <= options['limit'], 'invalid ordered iteration count')
+    x = v[1:]
+    threshold = max(options['atol'], options['rtol'] * norm(case['b']))
+    ensure(true_residual(case, x) <= threshold * (1 + 1e-5) + 1e-300, 'incorrect original-system residual')
+    ensure(all(abs(a-b) < 1e-7 * max(1, abs(b)) for a, b in zip(x, case['expected'])),
+           'incorrect ordered solution')
     return dict(iterations=int(v[0]))

@@ -77,8 +77,10 @@ Runtime `iteration_limit`, `breakdown` and `nonfinite` are explicit result
 states, preserving the last accepted estimate. Dot products use ordinary
 float64 accumulation: extreme scaling can overflow or underflow even when an
 exact solution exists. Norms use repeated hypot; an unrepresentable initial
-norm returns `nonfinite` with an infinite initial history entry. Do not serialize
-that as a successful finite result. There are no certified error bounds.
+norm returns `nonfinite` with an infinite initial history entry. The
+[JSON runner](../benchmarks/PROTOCOL.md#sparse-protocol) rejects an unrepresentable
+history before writing stdout. A `nonfinite` stop with finite history remains a
+valid verification result. There are no certified error bounds.
 
 Without capture, storage is O(nnz + n + iterations). Capturing frames costs
 O(n × iterations). The C kernel reserves history and optional frames up to the
@@ -98,10 +100,12 @@ assert result.converged
 
 `python3 benchmarks/sparse.py --require-all` builds and validates every port,
 then measures dense/CSR products and CG with/without Jacobi on the same
-five-point SPD diffusion systems. `--no-build --verify-only` runs just the 39
-shared checks. The checks include analytic answers, invalid storage, zero and
-empty cases, breakdown/limit/range cases, and independent residual checks of
-every captured frame. Timed solutions are checked outside the timers too.
+five-point SPD diffusion systems. Use `--no-build --verify-only` to run just the shared
+checks without writing a report. They include analytic answers, invalid
+storage, zero and empty cases, solver failures and independent residual checks of
+every captured frame. Without capture, the checks still verify the initial and
+final residuals and the zero guess when no update was accepted. Timed solutions
+are checked outside the timers too.
 
 The report uses logical storage (float64 coefficients, 64-bit indices), **not
 measured RSS**. Object overhead, solver vectors, frame capture and allocators
@@ -112,7 +116,7 @@ and small-workload measurements accordingly; this is not a language ranking.
 
 `python3 benchmarks/sparse.py --render-only benchmarks/reports/sparse/results.json`
 regenerates HTML without changing measurements. The portable HTML embeds a
-sanitized WASM bundle, reruns all shared sparse fixtures in a worker, and solves
+sanitized WASM bundle, reruns the sparse library fixtures in a worker, and solves
 a bounded heat-equilibrium problem. Animation shows solver iterates, not
 physical time. A low iteration limit is displayed as an unconverged estimate.
 

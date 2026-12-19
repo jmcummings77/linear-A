@@ -3,6 +3,7 @@
 import argparse,datetime,json,math,os,platform,random,re,statistics,time
 from pathlib import Path
 import run,sparse
+from reference import ensure
 from publication import PublicSanitizer
 from report import json_for_html
 from report_design import apply_report_design
@@ -89,7 +90,7 @@ def main():
                         checksum=0;start_ref=time.perf_counter_ns()
                         for __ in range(iterations):checksum+=sum(ref.order(a))
                         elapsed=time.perf_counter_ns()-start_ref
-                        assert checksum==sum(p)*iterations
+                        ensure(checksum == sum(p) * iterations, 'incorrect AMD checksum')
                         samples.append(dict(elapsed_ns=elapsed,iterations=iterations,checksum=checksum,ns_per_op=elapsed/iterations))
                     values=[t['ns_per_op'] for t in samples];median=statistics.median(values)
                     results.append(dict(implementation='suitesparse',operation='ordering',ordering='suitesparse',problem=problem,size=size,unknowns=a['rows'],nnz=len(a['values']),factor_nnz=len(ci),fill_count=sum(k>=0 for k in steps),logical_factor_bytes=16*len(ci)+8*(a['rows']+1),status='passed',iterations=iterations,samples=samples,median_ns=median,min_ns=min(values),max_ns=max(values),mad_ns=statistics.median(abs(t-median) for t in values)))

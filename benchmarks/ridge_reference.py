@@ -1,6 +1,6 @@
 """Independent analytic ridge cases; Decimal protects the extreme-scale oracle."""
 from decimal import Decimal, localcontext
-from reference import matrix, assert_result
+from reference import matrix, assert_result, ensure
 
 
 def ridge_fixtures():
@@ -37,7 +37,8 @@ def ridge_fixtures():
 def assert_ridge_result(actual,case):
     assert_result(actual,case['expected'])
     for x,y in zip(actual['values'],case['expected']['values']):
-        if y: assert abs(x/y-1)<2e-9,'incorrect ridge analytic solution'
+        if y:
+            ensure(abs(x/y-1)<2e-9, 'incorrect ridge analytic solution')
     # Check Aᵀ(Ax-b)+lambda*x using high precision, independently of SVD.
     with localcontext() as ctx:
         ctx.prec=100
@@ -49,4 +50,4 @@ def assert_ridge_result(actual,case):
             for j in range(c):
                 terms=[av[i*n+p]*residual[i*c+j] for i in range(m)]+[lam*x[p*c+j]]
                 scale=sum((abs(av[i*n+p]*bv[i*c+j]) for i in range(m)),Decimal(0))+abs(lam*x[p*c+j])
-                assert abs(sum(terms))<=Decimal('2e-9')*max(scale,Decimal('1e-630')),'ridge stationarity failed'
+                ensure(abs(sum(terms))<=Decimal('2e-9')*max(scale,Decimal('1e-630')), 'ridge stationarity failed')

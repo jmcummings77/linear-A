@@ -14,10 +14,11 @@ import statistics
 import time
 
 import run
+from reference import ensure, finite_number
 from publication import PublicSanitizer
 from report import json_for_html
 from report_design import apply_report_design
-from sparse_reference import fixtures as csr_fixtures, protocol, check_result as check_csr, diffusion, multiply
+from sparse_reference import fixtures as csr_fixtures, protocol_fixtures, protocol, check_result as check_csr, diffusion, multiply
 from gmres_reference import fixtures as gmres_fixtures, check_result as check_gmres
 from ilu_reference import fixtures as ilu_fixtures
 from cholesky_reference import fixtures as cholesky_fixtures
@@ -31,8 +32,9 @@ ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
 
 
-def fixtures():
-    return csr_fixtures()+gmres_fixtures()+ilu_fixtures()+ordering_fixtures()+cholesky_fixtures()+amd_fixtures()+ic0_fixtures()+multigrid_fixtures()
+def fixtures(*, browser=False):
+    cases = csr_fixtures()+gmres_fixtures()+ilu_fixtures()+ordering_fixtures()+cholesky_fixtures()+amd_fixtures()+ic0_fixtures()+multigrid_fixtures()
+    return cases if browser else cases + protocol_fixtures()
 
 def check_result(actual,case):
     if case["op"].startswith("chol_"):
@@ -48,9 +50,11 @@ def verify(implementation, cases=None):
             args, data = protocol(case)
             result = run.execute(implementation['runner'] + args, stdin=data, env=implementation['env'], timeout=90)
             if case['invalid']:
-                assert result.returncode and result.stderr and not result.stdout, 'invalid input accepted'
+                ensure(result.returncode != 0, 'expected runner failure')
+                ensure(result.stderr.strip(), 'missing diagnostic on stderr')
+                ensure(not result.stdout, 'runner wrote to stdout on failure')
             else:
-                assert result.returncode == 0, result.stderr
+                ensure(result.returncode == 0, result.stderr.strip() or 'runner failed')
                 check_result(json.loads(result.stdout), case)
             checks.append(dict(name=case['name'], passed=True))
         except Exception as error:
@@ -66,9 +70,13 @@ def measure(implementation, case, iterations):
         raise ValueError(result.stderr)
     sample = json.loads(result.stdout)
     expected = sum(case['expected']) * iterations
-    if sample['iterations'] != iterations or not math.isfinite(sample['elapsed_ns']) or sample['elapsed_ns'] <= 0:
+    if not isinstance(sample, dict) or set(sample) != {'elapsed_ns', 'iterations', 'checksum'}:
+        raise ValueError('invalid sparse timing response')
+    if (type(sample['iterations']) is not int or sample['iterations'] != iterations
+            or not finite_number(sample['elapsed_ns']) or sample['elapsed_ns'] <= 0):
         raise ValueError('invalid timer result')
-    if not math.isfinite(sample['checksum']) or abs(sample['checksum'] - expected) > 1e-6 * max(1, abs(expected)):
+    if (not finite_number(sample['checksum']) or not math.isfinite(expected)
+            or abs(sample['checksum'] - expected) > 1e-6 * max(1, abs(expected))):
         raise ValueError('incorrect timed checksum')
     sample['ns_per_op'] = sample['elapsed_ns'] / iterations
     return sample
@@ -152,7 +160,7 @@ def live_bundle(data, extra_sources=None):
         sources, binary = sanitize_live_sources(sources, (ROOT / '.build/wasm/matrix.wasm').read_bytes(), sanitizer)
         digest = hashlib.sha256(binary)
         for key, value in sorted(sources.items()): digest.update((key + value).encode())
-        cases = fixtures()
+        cases = fixtures(browser=True)
         digest.update(json.dumps(cases, sort_keys=True, allow_nan=False).encode())
         live = dict(available=True, capabilities=["gmres","ilu0","rhs_cache","rcm","cholesky","amd","ic0","multigrid"], **sources, fixtures=cases, wasm_base64=base64.b64encode(binary).decode(), sha256=digest.hexdigest())
     return live

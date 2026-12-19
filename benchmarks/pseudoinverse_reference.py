@@ -1,6 +1,6 @@
 """Analytic inverses and minimum-norm solutions with independent Penrose checks."""
 import math
-from reference import matrix, assert_result
+from reference import matrix, assert_result, ensure
 
 
 def pseudoinverse_fixtures():
@@ -49,14 +49,15 @@ def assert_inverse_result(actual, case):
     assert_result(actual,expected)
     # Relative checks prevent tiny expected nonzeros from passing as zero.
     for x,y in zip(actual['values'],expected['values']):
-        if y: assert abs(x/y-1)<2e-9,'incorrect analytic inverse/solution'
+        if y:
+            ensure(abs(x/y-1)<2e-9, 'incorrect analytic inverse/solution')
     if case['op']=='pseudoinverse' and not case.get('truncated'):
         a=case['a'];m,n=a['rows'],a['cols']
         scale=max(map(abs,a['values']),default=0) or 1
         av=[x/scale for x in a['values']];pv=[x*scale for x in actual['values']]
         def mul(x,r,k,y,c):return [math.fsum(x[i*k+p]*y[p*c+j] for p in range(k)) for i in range(r) for j in range(c)]
         def close(x,y):
-            assert max((abs(u-v) for u,v in zip(x,y)),default=0)<2e-9*max(1,max(map(abs,y),default=0)),'Penrose identity failed'
+            ensure(max((abs(u-v) for u,v in zip(x,y)),default=0)<2e-9*max(1,max(map(abs,y),default=0)), 'Penrose identity failed')
         ap=mul(av,m,n,pv,m);pa=mul(pv,n,m,av,n)
         close(mul(ap,m,m,av,n),av);close(mul(pa,n,n,pv,m),pv)
         close(ap,[ap[j*m+i] for i in range(m) for j in range(m)])
@@ -67,4 +68,4 @@ def assert_inverse_result(actual, case):
         residual=[math.fsum(a['values'][i*n+p]*actual['values'][p*c+j] for p in range(n))-b['values'][i*c+j] for i in range(m) for j in range(c)]
         for p in range(n):
             for j in range(c):
-                assert abs(math.fsum(a['values'][i*n+p]*residual[i*c+j] for i in range(m)))<2e-9,'least-squares residual not orthogonal'
+                ensure(abs(math.fsum(a['values'][i*n+p]*residual[i*c+j] for i in range(m)))<2e-9, 'least-squares residual not orthogonal')

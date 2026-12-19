@@ -117,9 +117,10 @@ are `2 + (SEED % 17)/16.0 - 2*cos(k*pi/(n+1))`, for k from 1 through n.
 The harness verifies the full eigenbasis for each exact timed input before
 calibration: check this independent spectrum, `A Q = Q diag(values)`, and
 `Qᵀ Q = I`. The quick suite uses eigenvalue sizes 8 and 16; the full suite uses
-16, 32, and 48. Shared correctness verification includes 119 fixtures: 39
-arithmetic, 23 symmetric eigenvalue, 20 general eigenvalue, and 37
-cross-product/rotation cases, independently of selected timed operations.
+16, 32, and 48. Regardless of the timed operations selected, the
+[shared checks](run.py) cover arithmetic, symmetric and general eigenpairs,
+vectors and rotations, dense solves, SVD, pseudoinverses and ridge regression.
+The [sparse runner](sparse.py) has its own verification suite.
 
 Vector and rotation workloads use fixed sizes in both suites:
 
@@ -224,28 +225,44 @@ These conformance operations are not part of saved timing suites.
 
 ## Sparse protocol
 
-Every runner also accepts:
+Every runner accepts the following sparse product and solver requests.
 
 ```text
 sparse OP ROWS COLS NNZ ITERATIONS RTOL ATOL LIMIT JACOBI CAPTURE
+sparse gmres ROWS COLS NNZ ITERATIONS RTOL ATOL LIMIT JACOBI CAPTURE RESTART
 ```
 
-`OP` is `spmv`, `dense`, or `cg`; the two flags are 0 or 1. Standard input is
+`OP` in the first form is `spmv`, `dense`, or `cg`. For solvers, `JACOBI` selects
+the preconditioner (0 for none, 1 for Jacobi). The [sparse contract](../ports/SPARSE.md)
+also describes factorization, ordering and additional preconditioner modes.
+`CAPTURE` is 0 or 1. Standard input is
 whitespace-separated row offsets (ROWS+1 integers), column indices (NNZ
 integers), values (NNZ float64), then the RHS vector (COLS entries for products,
-ROWS for CG). Offsets and indices are zero-based canonical CSR. No extra tokens
-are accepted. See [the sparse contract](../ports/SPARSE.md) for validation.
+ROWS for solvers). Offsets and indices are zero-based canonical CSR. No extra
+tokens are accepted.
 
 With ITERATIONS=0, output is `{rows:1, cols:N, values:[...]}`. Products return
 their vector. CG packs `[reason, iterations, history_length, ...x, ...residuals,
 ...frames]`, with frames flattened in iteration order when capture is enabled.
-Reason codes are 0 converged, 1 iteration limit, 2 breakdown, 3 nonfinite.
-The shared oracle independently reconstructs each frame's true residual.
+GMRES inserts `...estimated_residuals, restart_count, ...restart_indices`
+after the true residuals and before the frames. Reason codes are 0 converged,
+1 iteration limit, 2 breakdown, 3 nonfinite and 4 stagnation (GMRES only).
+
+The history length is one plus the number of accepted updates. Each history
+starts at ‖b‖₂. The last true residual is ‖b − Ax‖₂ for the returned solution.
+With zero updates the solution must be the zero vector. Verification checks
+these conditions even with capture disabled. When frames are present it also
+checks each intermediate residual and both endpoint vectors.
+
+A solver can report `nonfinite` with a finite last accepted state. Return that
+state as usual. If any packed value is nonfinite, including an overflowing
+initial norm, exit with a nonzero status, a diagnostic on stderr and **empty
+stdout**. Validate the entire result before writing any JSON.
 
 Positive ITERATIONS selects an in-process measured batch with three warmup
 calls and `{elapsed_ns, iterations, checksum}` output. Construction, parsing and
 dense conversion precede timing. The checksum sums each returned vector.
-CG must converge; failed solver runs cannot produce a successful timing row.
+Both solvers must converge for the runner to report a timing.
 Julia warms the same checksum loop to exclude its initial compilation.
 Capture is disabled for recorded comparison measurements.
 

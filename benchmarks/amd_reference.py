@@ -1,10 +1,11 @@
 """Explicit elimination oracle and quotient-bound checks, independent of port storage."""
 import random
+from reference import ensure
 from sparse_reference import csr,dense_csr,multiply,diffusion
 from ordering_reference import permute
 
 def graph(a):
-    assert a['rows']==a['cols']
+    ensure(a['rows'] == a['cols'], 'AMD needs a square matrix')
     edges=set()
     for i in range(a['rows']):
         for k in range(a['offsets'][i],a['offsets'][i+1]):
@@ -18,7 +19,7 @@ def amd(a,trace=False):
     while active:
         exact={i:sum(i in e and set(e)<=active for e in edges) for i in active}
         estimates={i:min(bounds[i],len(active)-1) for i in active}
-        assert all(exact[i]<=estimates[i]<=len(active)-1 for i in active)
+        ensure(all(exact[i] <= estimates[i] < len(active) for i in active), 'invalid AMD degree bound')
         pivot=min(active,key=lambda i:(estimates[i],i))
         neighbors={j for e in edges if pivot in e for j in e if j!=pivot and j in active}
         additions={tuple(sorted((i,j))) for i in neighbors for j in neighbors if i<j}-edges

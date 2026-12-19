@@ -1,6 +1,7 @@
 """Independent GMRES fixtures and upwind advection–diffusion assembly."""
 import math
-from sparse_reference import csr,dense_csr,multiply,norm
+from reference import ensure
+from sparse_reference import csr, dense_csr, multiply, norm, check_solver, true_residual, unpack_solver
 
 
 def transport(size,contrast=0,diffusivity=1.0,speed=4.0,angle=30.0):
@@ -67,6 +68,7 @@ def fixtures():
     add('false happy breakdown',dense_csr([[1,0],[0,0]]),[1,1],reason='breakdown')
     add('tiny RHS',dense_csr([[1]]),[1e-200],expected=[1e-200])
     add('nonfinite product',dense_csr([[1.7e308,1.7e308],[1.7e308,1.7e308]]),[1,1],reason='nonfinite')
+    add('nonfinite update without frames', dense_csr([[1e-308]]), [2], reason='nonfinite', expected=[0], capture=0)
     add('preconditioner overflow',dense_csr([[1e-320]]),[1],jacobi=1,reason='nonfinite')
     add('missing Jacobi diagonal',rotation,[1,2],jacobi=1,invalid=True)
     add('zero Jacobi diagonal',csr(1,1,[0,1],[0],[0]),[1],jacobi=1,invalid=True)
@@ -76,7 +78,7 @@ def fixtures():
         for jacobi in [0,1]:
             a=transport(3,1,.2,3,35);truth=[math.sin(i+1) for i in range(9)];b=multiply(a,truth)
             reference=dense_solve(a,b)
-            assert max(abs(x-y) for x,y in zip(reference,truth))<1e-12
+            ensure(max(abs(x-y) for x,y in zip(reference,truth))<1e-12, 'incorrect transport oracle')
             add('transport restart %d Jacobi %d'%(restart,jacobi),a,b,expected=reference,restart=restart,jacobi=jacobi,limit=300)
 
     # B = I + s*N, N = [[0,2],[0,0]], has the same eigenvalues as I,
@@ -110,45 +112,37 @@ def fixtures():
     return cases
 
 
-def unpack(actual,n,capture):
-    v=actual['values'];reason,iterations,length=map(int,v[:3]);x=v[3:3+n];history=v[3+n:3+n+length];offset=3+n+length
-    estimates=v[offset:offset+length];offset+=length
-    count=v[offset];assert int(count)==count and count>=0;count=int(count);offset+=1
-    restarts=v[offset:offset+count];flat=v[offset+count:]
-    assert len(flat)==(n*length if capture else 0)
-    return dict(reason=reason,iterations=iterations,x=x,residuals=history,estimated_residuals=estimates,restarts=restarts,iterates=[flat[k*n:(k+1)*n] for k in range(length)] if capture else [])
+def unpack(actual, n, capture):
+    return unpack_solver(actual, n, capture, gmres=True)
 
 
-def check_result(actual,case):
-    assert set(actual)=={'rows','cols','values'} and actual['rows']==1 and actual['cols']==len(actual['values'])
-    assert all(type(v) in (float,int) and math.isfinite(v) for v in actual['values'])
-    assert all(int(v)==v for v in actual['values'][:3])
-    n=case['a']['rows'];o=case['options'];r=unpack(actual,n,o['capture']);length=r['iterations']+1
-    assert 0<=r['reason']<5 and ['converged','iteration_limit','breakdown','nonfinite','stagnation'][r['reason']]==case['reason']
-    assert actual['values'][2]==length and 0<=r['iterations']<=o['limit']
-    assert len(r['x'])==n and len(r['residuals'])==len(r['estimated_residuals'])==length
-    assert all(v>=0 for v in r['residuals']+r['estimated_residuals'])
-    assert r['residuals'][0]==r['estimated_residuals'][0]
-    m=min(o['restart'],n,o['limit']);expected_starts=list(range(m,r['iterations'],m)) if m else []
-    # A cycle may fail before accepting its first update: that start is retained.
-    assert r['restarts']==expected_starts or (r['reason'] in (2,3) and r['restarts']==expected_starts+[r['iterations']] and r['iterations']>0 and r['iterations']%m==0)
-    if case['expected'] is not None:assert all(abs(x-y)<=1e-7*max(abs(y),1e-200) for x,y in zip(r['x'],case['expected']))
-    residual=lambda x:norm([b-v for b,v in zip(case['b'],multiply(case['a'],x))])
-    if r['reason']==0:assert residual(r['x'])<=max(o['atol'],o['rtol']*norm(case['b']))*(1+1e-6)+1e-300
-    for k,frame in enumerate(r['iterates']):
-        value=residual(frame);assert abs(value-r['residuals'][k])<=1e-11*max(value,r['residuals'][0],1e-300),'incorrect true residual'
-    if r['iterates']:assert r['x']==r['iterates'][-1]
-    if case['name']=='GMRES nonsymmetric analytic':
-        expected=[635/425,508/425]
-        assert all(abs(x-y)<1e-12 for x,y in zip(r['iterates'][1],expected))
-        assert abs(r['estimated_residuals'][1]-residual(expected))<1e-12
+def check_result(actual, case):
+    n, options = case['a']['rows'], case['options']
+    r = unpack(actual, n, options['capture'])
+    check_solver(r, case)
+    iterations = r['iterations']
+    ensure(r['residuals'][0] == r['estimated_residuals'][0], 'incorrect initial estimate')
+    m = min(options['restart'], n, options['limit'])
+    expected_starts = list(range(m, iterations, m)) if m else []
+    # A cycle may fail before accepting its first update. That start is retained.
+    failed_start = (r['reason'] in (2, 3) and m > 0 and iterations > 0 and iterations % m == 0
+                    and r['restarts'] == expected_starts + [iterations])
+    ensure(r['restarts'] == expected_starts or failed_start, 'incorrect restart indices')
+    if case.get('name') == 'GMRES nonsymmetric analytic':
+        expected = [635/425, 508/425]
+        ensure(iterations >= 1 and all(abs(x-y) < 1e-12 for x, y in zip(r['iterates'][1], expected)),
+               'incorrect first GMRES iterate')
+        ensure(abs(r['estimated_residuals'][1] - true_residual(case, expected)) < 1e-12,
+               'incorrect first GMRES estimate')
     if case.get('analytic_steps') is not None:
-        expected=case['analytic_steps']
-        assert length==len(expected['residuals']),'incorrect analytic iteration count'
+        expected = case['analytic_steps']
+        ensure(iterations + 1 == len(expected['residuals']), 'incorrect analytic iteration count')
         # These unit-RHS 2x2 cases are well scaled. An absolute floor allows
         # rounding in zero components and cancellation at the exact solution.
-        for frame,reference in zip(r['iterates'],expected['iterates']):
-            assert norm([x-y for x,y in zip(frame,reference)])<=2e-12*max(1,norm(reference)), 'incorrect analytic iterate'
-        for history in [r['residuals'],r['estimated_residuals']]:
-            assert all(abs(value-reference)<=2e-12 for value,reference in zip(history,expected['residuals'])), 'incorrect analytic residual history'
+        for frame, reference in zip(r['iterates'], expected['iterates']):
+            ensure(norm([x-y for x, y in zip(frame, reference)]) <= 2e-12 * max(1, norm(reference)),
+                   'incorrect analytic iterate')
+        for history in [r['residuals'], r['estimated_residuals']]:
+            ensure(all(abs(value-reference) <= 2e-12 for value, reference in zip(history, expected['residuals'])),
+                   'incorrect analytic residual history')
     return r

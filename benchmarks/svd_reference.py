@@ -1,7 +1,7 @@
 """Analytic spectra and invariant checks; no numerical SVD used as an oracle."""
 import math
 import random
-from reference import matrix
+from reference import matrix, ensure
 
 
 def svd_fixtures():
@@ -43,26 +43,28 @@ def svd_fixtures():
 
 def assert_svd_result(result,a,spectrum=None):
     m,n=a['rows'],a['cols'];k=min(m,n)
-    assert result['rows']==m+1+n and result['cols']==k,'incorrect packed SVD shape'
+    ensure(result['rows']==m+1+n and result['cols']==k, 'incorrect packed SVD shape')
     data=result['values']
-    assert len(data)==(m+1+n)*k and all(type(x) in (int,float) and math.isfinite(x) for x in data),'nonfinite or malformed factors'
+    ensure(len(data)==(m+1+n)*k and all(type(x) in (int,float) and math.isfinite(x) for x in data), 'nonfinite or malformed factors')
     u=data[:m*k];s=data[m*k:(m+1)*k];v=data[(m+1)*k:]
-    assert all(x>=0 for x in s) and all(s[i]>=s[i+1] for i in range(k-1)),'singular values are not descending/nonnegative'
+    ensure(all(x>=0 for x in s) and all(s[i]>=s[i+1] for i in range(k-1)), 'singular values are not descending/nonnegative')
     for factors,count in [(u,m),(v,n)]:
         for p in range(k):
             for q in range(k):
                 dot=math.fsum(factors[i*k+p]*factors[i*k+q] for i in range(count))
-                assert abs(dot-(p==q))<2e-9,'singular vectors are not orthonormal'
+                ensure(abs(dot-(p==q))<2e-9, 'singular vectors are not orthonormal')
     scale=max(map(abs,a['values']),default=0) or 1
     residual=[]
     for i in range(m):
         for j in range(n):
             reconstructed=math.fsum(u[i*k+p]*(s[p]/scale)*v[j*k+p] for p in range(k))
             residual.append(reconstructed-a['values'][i*n+j]/scale)
-    assert math.sqrt(math.fsum(x*x for x in residual))<2e-9*max(1,math.sqrt(m*n)),'SVD reconstruction residual'
+    ensure(math.sqrt(math.fsum(x*x for x in residual))<2e-9*max(1,math.sqrt(m*n)), 'SVD reconstruction residual')
     if spectrum is not None:
         largest=max(spectrum,default=0)
         for actual,expected in zip(s,spectrum):
             # Nonzero analytic values use a relative check, including tiny isolated values.
-            if expected: assert abs(actual/expected-1)<2e-9,'incorrect analytic singular value'
-            else: assert actual<=2e-12*max(largest,1e-300),'spurious nonzero singular value'
+            if expected:
+                ensure(abs(actual/expected-1)<2e-9, 'incorrect analytic singular value')
+            else:
+                ensure(actual<=2e-12*max(largest,1e-300), 'spurious nonzero singular value')
