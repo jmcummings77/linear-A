@@ -214,3 +214,36 @@ end
         @test_throws DimensionMismatch solve(f,Matrix64(1,1))
     end
 end
+
+@testset "GMRES restarts from the accepted right-preconditioned solution" begin
+    # Both right preconditioners give A * M⁻¹ = [1 1/2; 0 1].
+    a = CSRMatrix(2, 2, [0, 2, 3], [0, 1, 1], [1, 4, 8])
+    diagonal = ILU0(CSRMatrix(2, 2, [0, 1, 2], [0, 1], [1, 8]))
+    for options in ((jacobi=true,), (preconditioner=diagonal,))
+        r = gmres(a, [0, 1]; restart=1, max_iterations=2, capture=true, options...)
+        @test r.reason == "iteration_limit"
+        @test r.iterations == 2
+        @test r.restarts == [1]
+        @test r.iterates[1] == [0, 0]
+        @test r.iterates[2] ≈ [0, 1/10]
+        @test r.iterates[3] ≈ [-32/65, 17/130]
+        @test r.x == r.iterates[3]
+        @test r.residuals ≈ [1, sqrt(5)/5, sqrt(13)/65]
+        @test r.estimated_residuals ≈ r.residuals
+    end
+end
+
+@testset "GMRES rejects an overflowing correction without extending the histories" begin
+    a = CSRMatrix(2, 2, [0, 1, 2], [0, 1], [0.3, 2])
+    b = [6e307, 8e307]
+    identity = ILU0(CSRMatrix(2, 2, [0, 1, 2], [0, 1], [1, 1]))
+    first = gmres(a, b; max_iterations=1, preconditioner=identity, capture=true)
+    result = gmres(a, b; preconditioner=identity, capture=true)
+    @test result.reason == "nonfinite"
+    @test result.iterations == 1
+    @test result.x == first.x
+    @test result.residuals == first.residuals
+    @test result.estimated_residuals == first.estimated_residuals
+    @test result.iterates == first.iterates
+    @test isempty(result.restarts)
+end

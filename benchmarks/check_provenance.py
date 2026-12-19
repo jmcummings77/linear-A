@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 
-from check_catalog import validate_catalog
+from check_catalog import measurement_json, validate_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPERIMENT_RUNNERS = {
@@ -89,7 +89,7 @@ def _check_html(directory, data):
     parser.feed(path.read_text(encoding="utf-8"))
     if parser.active or len(parser.values) != 1:
         raise ValueError("index.html must embed exactly one completed report data script")
-    if json.loads(parser.values[0]) != data:
+    if measurement_json(json.loads(parser.values[0])) != measurement_json(data):
         raise ValueError("index.html embedded measurements differ from results.json")
 
 

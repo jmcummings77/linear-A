@@ -9,7 +9,6 @@
     "benchmarks/reports/gmres/results.json": "6adf85c813fd73d460ddd870d1c86cf11ac5f159b291750680d3b4c098ced3e7",
     "benchmarks/reports/ic0/results.json": "b3b2999505cf55fc256ca1f5fe8d9fe0ca438e78bf9490ebb901f7b79169fdc3",
     "benchmarks/reports/ilu/results.json": "2b9d5d40a102c7e4af41f3a8b68d0682a9bd93dc2aa62d1754d6e149093844e1",
-    "benchmarks/reports/latest/results.json": "55ba08df8e962a7a8695a242f9f44f6a32a38a63b66dfe14624e46e82a9d4f12",
     "benchmarks/reports/ordering/results.json": "7332d8e00334c14eb197bc2ef16f06ddd1a204d87d52eae6a8ad4be92f4775dd",
     "benchmarks/reports/sparse/results.json": "d8378916d40dbf505a683f9f13d78351ed9aff19b24f84e3016a8a62178a9f83",
     "benchmarks/reports/validation/results.json": "155639ebfa9582630e448eafe76c06c89daae9f539e8b63fc6c4272d4230b809",
@@ -40,20 +39,6 @@
     },
     "benchmarks/reports/ilu/results.json": {
       "results.json": "2b9d5d40a102c7e4af41f3a8b68d0682a9bd93dc2aa62d1754d6e149093844e1"
-    },
-    "benchmarks/reports/latest/results.json": {
-      "profiles/assembly/sample.txt": "a185e0449f493c4aff7730bbe4819d3e0d72f57b15ce7258959973f930ff53ad",
-      "profiles/c/sample.txt": "f245388fb10cf66b50d612db6fa3893e0fd630afdf03a2dd540bdb86bf56d2ad",
-      "profiles/cpp/sample.txt": "aa40935337193d267fb989fb4d82ce06230cc8a9a4feaae32c9817da8b058729",
-      "profiles/csharp/sample.txt": "2d79eb30560ea675a34d22c23de075c5827b26920c93114827e043112631e10b",
-      "profiles/fsharp/sample.txt": "e50ae22ff36c050c6bc6d858458845454baadcc2b026541350393fdb19b51420",
-      "profiles/go/cpu.raw.txt": "0ace94e252cf36b53067484f6fa5e1fb3a9754223ba844d1b5e7d2f9ae93da00",
-      "profiles/julia/samples.json": "3fbafd9ff76486d92436b2899311b5ae0d817e170e00840c540ef4cd6d18da83",
-      "profiles/python/samples.json": "b53f5ce0e6e7d6b1eae72fc464597542a56151f73830d92328f1817a02177c15",
-      "profiles/rust/sample.txt": "46268947787fba91b9c3e4ccd8dce897738f78f4536761cfd7a681f0fb001e3d",
-      "profiles/typescript/profile.cpuprofile": "79db1890638abf8fd7287f80040c6e80b836aa00141c5fd06217c89d57594e50",
-      "profiles/wasm/profile.cpuprofile": "e79699d7728bce8c88736616e4095f99a73e1520083248cc85e4345477c8af71",
-      "results.json": "55ba08df8e962a7a8695a242f9f44f6a32a38a63b66dfe14624e46e82a9d4f12"
     },
     "benchmarks/reports/ordering/results.json": {
       "results.json": "7332d8e00334c14eb197bc2ef16f06ddd1a204d87d52eae6a8ad4be92f4775dd"

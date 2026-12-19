@@ -24,7 +24,9 @@ directory page is generated from `pages/template.html` and the saved run metadat
 
 The repository also includes the [saved HTML](reports/latest/index.html),
 its [measurement data](reports/latest/results.json), and sanitized raw profiles.
-Download the HTML file to use it offline. The **Publish reports** workflow copies
+Download the HTML file to read the saved report offline. If your browser blocks
+live checks on local files, [serve the report locally](#live-webassembly-in-the-report).
+The **Publish reports** workflow copies
 these saved files to GitHub Pages when they change on `main`, without rebuilding
 the libraries or rerunning measurements. It can also be run manually from Actions.
 
@@ -53,8 +55,10 @@ in your working directory are never reused. It rejects source changes during the
 run, missing toolchains, failed checks, and failed measurements.
 
 ```sh
-# After committing the source, capture all implementations with fresh builds.
-python3 benchmarks/reproduce.py --output .build/publishable/latest -- --suite full --profiles
+# After committing the source, repeat the main comparison with fresh builds.
+python3 benchmarks/reproduce.py --output .build/publishable/latest -- \
+  --suite full --samples 3 --seed 17 \
+  --operations add subtract scale transpose multiply trace determinant --profiles
 
 # Or capture a focused suite (the output directory must not already exist).
 python3 benchmarks/reproduce.py --runner cholesky_bench.py --output .build/publishable/cholesky -- --languages c python --sizes 12
@@ -66,6 +70,7 @@ python3 benchmarks/reproduce.py --runner machine-code-dot --output .build/publis
 # Review the output, then replace the saved report, including provenance.json.
 rsync -a --delete .build/publishable/latest/ benchmarks/reports/latest/
 python3 benchmarks/compare.py --catalog
+PYTHONPATH=benchmarks python3 -c 'from report_design import render_directory; render_directory()'
 python3 benchmarks/check_provenance.py
 ```
 
@@ -100,21 +105,25 @@ still affect timings. It does not promise identical timing samples.
 CI and the Pages workflow check both the main reports and the published
 experiments. They reject missing provenance, mismatched measurement
 hashes, unavailable source commits, and HTML whose embedded measurements differ
-from `results.json`. The published comparison catalog must match the checked
-reports; regenerate it with `python3 benchmarks/compare.py --catalog` after
+from `results.json`. The published comparison catalog includes every report with
+timing rows exactly once. Verification-only runs have no rows to compare.
+Regenerate the catalog with `python3 benchmarks/compare.py --catalog` after
 replacing a saved run. HTML presentation may still be refreshed without changing
 measurement artifacts or their provenance. Commit a completed report before
 capturing another run, or keep intermediate captures under ignored `.build/`.
 
-The existing main reports and locality study were captured with `dirty: true`;
-the dot experiment omitted Git source provenance. Their exact measured source
-was not preserved: a commit and source hash alone
-cannot reconstruct it. They remain historical evidence, not reproducible source
-snapshots. `legacy-results.json` lists their exact measurement and supporting
-artifact hashes (including raw profiles and disassembly) as a fixed
-migration exception. Do not add new runs or update hashes there; replace old
-snapshots with captures from `reproduce.py`. Original timings, source metadata and
-profiles are not retroactively relabeled as clean.
+The [main comparison capture](reports/latest/provenance.json) covers the same
+seven operations and three samples per workload as its predecessor. Its
+Julia conformance checks used the [CI launcher](../.github/scripts/julia-check).
+Timing and profiling used Julia's default compiler settings.
+
+Some older reports and the locality study recorded uncommitted changes.
+The dot experiment omitted Git source provenance. Their commits and hashes
+alone cannot recover the measured code. `legacy-results.json` records the
+exact hashes of these historical measurements and supporting artifacts,
+including raw profiles and disassembly. When replacing a run, capture it
+with `reproduce.py` and retire its exception. Never add a new exception or
+change a hash to admit a different measurement.
 
 ### Local development runs
 
@@ -355,6 +364,17 @@ function identifiers. These samples do not describe browser execution or give
 exact durations for each JavaScript-to-WebAssembly call.
 
 ## Live WebAssembly in the report
+
+Some browsers block the WebAssembly worker when you open a `file://` URL.
+To run live checks offline, start a local server from the repository root.
+This command serves only the saved reports and listens only on your computer.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory benchmarks/reports
+```
+
+Open [the local main report](http://127.0.0.1:8000/latest/) and select
+**Run correctness checks**. Stop the server with Ctrl+C when you're done.
 
 The live controls execute the C-backed WebAssembly API in your current browser.
 Choose the math checks to run the fixtures embedded in that report, or choose addition,

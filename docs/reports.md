@@ -38,7 +38,7 @@ supported inputs, stopping rules, and numerical limits.
 | [Sparse Cholesky](https://jmcummings77.github.io/linear-A/cholesky/) | Fill creation, analysis, factorization, repeated solves, and factor storage. | [Cholesky](../ports/CHOLESKY.md) |
 | [AMD ordering](https://jmcummings77.github.io/linear-A/amd/) | Natural, RCM, and AMD orderings, reference fill, and an elimination graph. | [AMD](../ports/AMD.md) |
 | [IC(0)](https://jmcummings77.github.io/linear-A/ic0/) | Plain CG, Jacobi-CG, IC(0), and full Cholesky with live residual fields. | [IC(0)](../ports/IC0.md) |
-| [Geometric multigrid](https://jmcummings77.github.io/linear-A/multigrid/) | Structured V-cycle, IC(0), Jacobi, and plain CG scaling with live coarse-grid corrections. | [Multigrid](../ports/MULTIGRID.md) |
+| [Geometric multigrid](https://jmcummings77.github.io/linear-A/multigrid/) | Compare reusable V-cycles with IC(0), Jacobi, and plain CG as the grid grows. Step through fine- and coarse-grid corrections. | [Multigrid](../ports/MULTIGRID.md) |
 
 ## Controlled experiments
 
@@ -75,15 +75,21 @@ inspect its [recorded data](../benchmarks/reports/latest/results.json).
 
 ## Reading and publishing evidence
 
-Reports retain hardware, toolchain, and timestamp metadata. Historical captures
-made from dirty working trees did not archive their exact source; a commit and
-source hash cannot reconstruct it. The original dot-product capture omitted Git
-provenance. Those reports retain their disclosed limitations.
+Reports retain hardware, toolchain, and timestamp metadata. Stack profiles can
+come from a later run than the timing samples. When the profile has its own
+capture time or source revision, the flame graph shows those details alongside
+the selected profile. A “working changes” label means the sampled code included
+uncommitted edits.
+
+Historical runs with uncommitted changes did not archive their exact source.
+The commit and source hash alone cannot reconstruct it. The original dot-product
+capture omitted Git provenance. Those reports retain their disclosed limitations.
 
 New published captures require committed source and a clean checkout, build in
 a fresh clone, and preserve a recoverable commit, invocation, and artifact hashes.
-The [saved multigrid report](../benchmarks/reports/multigrid/provenance.json) records
-its clean source commit, source tree, command, and artifact hashes.
+The [main comparison](../benchmarks/reports/latest/provenance.json) and
+[multigrid](../benchmarks/reports/multigrid/provenance.json) capture records
+include the source commit, source tree, command, and artifact hashes.
 See the [capture workflow](../benchmarks/README.md#publishing-reproducible-source-records).
 The [benchmark guide](../benchmarks/README.md) contains commands and profiling
 details; the [runner protocol](../benchmarks/PROTOCOL.md) defines portable inputs,

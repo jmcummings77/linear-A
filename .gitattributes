@@ -9,6 +9,8 @@
 
 # Preserve published measurement bytes across checkout platforms.
 benchmarks/reports/** -text
+# Go pprof ends sample rows with a space. The capture hashes those exact bytes.
+benchmarks/reports/*/profiles/go/cpu.raw.txt whitespace=-blank-at-eol
 experiments/machine-code-dot/results/** -text
 experiments/matmul-locality/results/** -text
 experiments/nonnormal-gmres/results/** -text
