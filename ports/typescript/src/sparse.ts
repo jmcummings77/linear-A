@@ -42,9 +42,15 @@ export class CSRMatrix {
     for(let i=0;i<this.rows;i++)for(let k=this.rp[i];k<this.rp[i+1];k++){const j=this.ci[k];if(i!==j){graph[i].add(j);graph[j].add(i);}}
     const compare=(a:number,b:number)=>graph[a].size-graph[b].size||a-b,seen=new Set<number>(),order:number[]=[];
     for(const start of Array.from({length:this.rows},(_,i)=>i).sort(compare)){
-      if(seen.has(start))continue;const queue=[start];seen.add(start);
-      for(let h=0;h<queue.length;h++)for(const j of [...graph[queue[h]]].filter(j=>!seen.has(j)).sort(compare)){seen.add(j);queue.push(j);}
-      order.push(...queue);
+      if(seen.has(start))continue;
+      // The new suffix of order is this component's BFS queue.
+      let head=order.length;
+      order.push(start);seen.add(start);
+      while(head<order.length){
+        const vertex=order[head++];
+        const neighbors=[...graph[vertex]].filter(j=>!seen.has(j)).sort(compare);
+        for(const j of neighbors){seen.add(j);order.push(j);}
+      }
     }return order.reverse();
   }
   static permuteVector(order:ArrayLike<number>,input:ArrayLike<number>,inverse=false):number[]{
