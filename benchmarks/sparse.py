@@ -15,6 +15,7 @@ import time
 
 import run
 from publication import PublicSanitizer
+from report_output import add_output_argument, prepare_output
 from report import json_for_html
 from report_design import apply_report_design
 from fixture_registry import sparse_fixtures as fixtures
@@ -193,16 +194,18 @@ def main():
     parser.add_argument('--workload', choices=['diffusion', 'prism'], default='diffusion', help='diffusion grids (default), or shifted classical prism graph Laplacians')
     parser.add_argument('--sizes', nargs='+', type=int, default=[8, 16, 24], help='grid widths for diffusion; vertices per cycle for prisms (2*size total vertices)')
     parser.add_argument('--samples', type=int, default=3)
-    parser.add_argument('--output', type=Path, help='output directory (default: reports/sparse for diffusion, reports/sparse-prism for prisms)')
+    add_output_argument(parser)
     parser.add_argument('--render-only', type=Path)
     args = parser.parse_args()
     if args.render_only:
         render(json.loads(args.render_only.read_text()), args.render_only.with_name('index.html'))
         return 0
-    args.output = args.output or HERE / ('reports/sparse' if args.workload == 'diffusion' else 'reports/sparse-prism')
     lower, upper = (2, 64) if args.workload == 'diffusion' else (3, 2048)
     if not 1 <= args.samples <= 100 or any(s < lower or s > upper for s in args.sizes):
         parser.error('samples must be 1–100; %s sizes %d–%d' % (args.workload, lower, upper))
+    if not args.verify_only:
+        suite = 'sparse' if args.workload == 'diffusion' else 'sparse-prism'
+        args.output = prepare_output(parser, args.output, suite)
     started = time.perf_counter()
     implementations = []
     for name in args.languages:
@@ -237,7 +240,6 @@ def main():
                         limitations='Small single-threaded workloads compare these implementations, not languages in isolation. JIT, GC, compiler, scheduling and copying costs differ. Logical storage uses float64 values and 64-bit indices; excludes objects, allocator overhead, vectors and solver workspace; it is not measured process memory. CG starts at zero, rtol=1e-10, atol=0, limit=2000; true residual recomputed each step (two sparse products). Both CG variants solve the same system; iteration counts may differ. No claim of monotone residuals.' + workload_limits),
                     implementations=implementations, results=results, profiles=[])
         data = PublicSanitizer().report(data)
-        args.output.mkdir(parents=True, exist_ok=True)
         (args.output / 'results.json').write_text(json.dumps(data, indent=2, allow_nan=False)+'\n')
         render(data, args.output / 'index.html')
     return int(failed)

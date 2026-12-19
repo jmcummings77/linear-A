@@ -19,8 +19,9 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / '.build'
 SRC = ROOT / 'src'
-RESULTS = ROOT / 'results'
 sys.path.insert(0, str(ROOT.parents[1] / 'benchmarks'))
+from report_output import add_output_argument, prepare_output
+
 LABELS = {'machine-code': 'Hand-encoded machine code', 'assembly': 'Assembly (identical instructions)',
           'c': 'C', 'cpp': 'C++', 'rust': 'Rust', 'go': 'Go', 'csharp': 'C#', 'fsharp': 'F#',
           'typescript': 'TypeScript / Node', 'python': 'Python', 'julia': 'Julia'}
@@ -43,11 +44,10 @@ def executable(name, override=None):
         raise RuntimeError('Missing tool: ' + name)
     return str(Path(found).resolve())
 
-def build(args, output=RESULTS):
+def build(args, output):
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         raise RuntimeError('This experiment targets ARM64 macOS.')
     BUILD.mkdir(exist_ok=True)
-    output.mkdir(parents=True, exist_ok=True)
     for directory in ('cli', 'nuget', 'go-cache', 'go', 'julia-depot'):
         (BUILD / directory).mkdir(exist_ok=True)
     clang, cpp, rust, go, node = [executable(n) for n in ('clang', 'clang++', 'rustc', 'go', 'node')]
@@ -125,7 +125,7 @@ def render(result, destination):
     Path(destination).write_text(apply_report_design(page))
 
 
-def report(result, output=RESULTS):
+def report(result, output):
     render(result, output / 'index.html')
     (output / 'results.json').write_text(json.dumps(result, indent=2, allow_nan=False) + '\n')
 
@@ -136,9 +136,10 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--samples', type=int, default=5)
     parser.add_argument('--sizes', type=int, nargs='+', default=[16, 256, 4096, 65536])
-    parser.add_argument('--output', type=Path, default=RESULTS)
+    add_output_argument(parser)
     args = parser.parse_args()
     if args.samples < 3 or any(n < 1 or n > 1048576 for n in args.sizes): parser.error('At least 3 samples and lengths 1..1048576 required')
+    args.output = prepare_output(parser, args.output, 'machine-code-dot')
     revision = command(['git', 'rev-parse', 'HEAD'])
     dirty = bool(command(['git', 'status', '--porcelain', '--untracked-files=all']))
     runners, versions, words = build(args, args.output)

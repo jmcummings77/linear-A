@@ -184,26 +184,27 @@ Each implementation guide contains standalone build, test, and runner commands.
 For an integrated check from the repository root:
 
 ```sh
-python3 benchmarks/run.py --verify-only --require-all --output benchmarks/reports/verification
+python3 benchmarks/run.py --verify-only --require-all
 ```
 
 All eleven implementations are selected by default. On a host without every
 toolchain, choose an explicit subset:
 
 ```sh
-python3 benchmarks/run.py --verify-only --implementations c go python --require-all --output benchmarks/reports/verification
+python3 benchmarks/run.py --verify-only --implementations c go python --require-all
 ```
 
-Verification covers 166 shared fixtures: 39 arithmetic, 23 symmetric eigenvalue,
-20 general eigenvalue, 37 cross-product/rotation, and 47 solver cases. Eigenvalue tests
+Each run prints a fresh directory under `.build/reports/`. Verification covers
+arithmetic, eigenpairs, cross products, rotations, dense solves, SVD,
+pseudoinverses and regularization. Eigenvalue tests
 compare independent spectra and residuals, plus orthogonality for symmetric
 results or unit complex column norms for general results. They do not require
 a particular sign, complex phase, or basis within a repeated eigenspace.
 Create separate performance reports with:
 
 ```sh
-python3 benchmarks/run.py --operations eigen_symmetric eigen_general --output benchmarks/reports/eigen --require-all
-python3 benchmarks/run.py --operations cross rotation2d rotation3d --output benchmarks/reports/vectors --require-all
+python3 benchmarks/run.py --operations eigen_symmetric eigen_general --output .build/reports/eigen --require-all
+python3 benchmarks/run.py --operations cross rotation2d rotation3d --output .build/reports/vectors --require-all
 ```
 
 The [benchmark guide](../benchmarks/README.md) explains executable overrides,

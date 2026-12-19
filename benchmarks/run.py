@@ -24,6 +24,7 @@ from ridge_reference import assert_ridge_result
 from svd_reference import assert_svd_result
 from vector_reference import vector_inputs, vector_expected
 from publication import PublicSanitizer
+from report_output import add_output_argument, prepare_output
 
 OPERATIONS = (*OPERATIONS, "eigen_symmetric", "eigen_general", "cross", "rotation2d", "rotation3d")
 
@@ -293,14 +294,14 @@ def main():
     parser.add_argument("--operations",nargs="+",choices=OPERATIONS,default=list(OPERATIONS))
     parser.add_argument("--samples",type=int)
     parser.add_argument("--seed",type=int,default=17)
-    parser.add_argument("--output",type=Path,default=ROOT/"benchmarks/reports/latest")
+    add_output_argument(parser)
     parser.add_argument("--verify-only",action="store_true")
     parser.add_argument("--no-build",action="store_true")
     parser.add_argument("--require-all",action="store_true",help="Fail when any requested toolchain is unavailable")
     parser.add_argument("--profiles",action="store_true",help="Collect real stack profiles separately from benchmark timings")
     options=parser.parse_args()
     if not 0<=options.seed<=2147483646 or (options.samples is not None and options.samples<1): parser.error("Invalid seed or sample count")
-    options.output.mkdir(parents=True,exist_ok=True)
+    options.output = prepare_output(parser, options.output, 'verification' if options.verify_only else options.suite)
     implementations=[]
     available=[]
     started=time.perf_counter()

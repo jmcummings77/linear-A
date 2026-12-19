@@ -39,15 +39,16 @@ they are not guarantees for arbitrary real matrices.
 ```sh
 python3 ports/wasm/build.py --output .build/wasm
 node --test ports/wasm/applications.test.mjs
-python3 applications/build.py
-python3 -m http.server 8000 --directory applications
+python3 applications/build.py --output .build/applications/index.html
+python3 -m http.server 8000 --directory .build/applications
 ```
 
 The builder verifies all shared WASM fixtures before embedding the sanitized
 runtime into a standalone `index.html`. Serve it over HTTP(S) to support module
 workers consistently. CI tests the applications with the actual WASM kernels
-and regenerates the page; Pages publishes the committed HTML without running
-benchmarks. Application calculations run in workers with 300 ms debouncing,
+and generates this isolated preview. To update the committed page for Pages,
+run `python3 applications/build.py` without `--output` and review the result.
+Application calculations run in workers with 300 ms debouncing,
 stale-result rejection, bounded inputs and timeouts. Native allocations are
 released in `finally` blocks. No external scripts, network computation, user
 tracking or dependencies are needed at runtime.

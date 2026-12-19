@@ -57,7 +57,8 @@ python3 experiments/machine-code-dot/run.py \
 Omit the executable overrides when the matching tools are on `PATH`.
 
 Options include `--sizes 16 256 4096 65536`, `--samples 5`, `--no-build`, and
-`--output /tmp/linear-a-dot-repeat` for a separate local run.
+`--output /tmp/linear-a-dot-repeat` to choose a new or empty directory.
+By default the runner prints a fresh output directory under `.build/reports/`.
 The harness uses a private build directory and private runtime caches under this
 experiment. The F# dependency is restored from the .NET SDK's bundled package
 when available. It does not modify the main matrix projects or their harness.
@@ -79,7 +80,7 @@ The existing snapshot predates Git provenance recording. Its exact measured
 source cannot be reconstructed, so its frozen measurements and disassembly are
 historical evidence; they are not a recoverable source snapshot.
 
-Output in `results/`:
+The output directory includes the following files.
 
 - `index.html`: interactive comparison dashboard, with a vector-length selector.
 - `results.json`: metadata, iteration counts, and every timing sample.

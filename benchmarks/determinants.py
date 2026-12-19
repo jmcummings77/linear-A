@@ -4,14 +4,14 @@ import argparse
 import copy
 import datetime
 import os
-from pathlib import Path
 import platform
 import time
 from types import SimpleNamespace
 
 from reference import fixtures, matrix, determinant, generated_spd
-from run import ROOT, NAMES, LABELS, build_one, verify, benchmark, fingerprint, require, ToolchainUnavailable
+from run import NAMES, LABELS, build_one, verify, benchmark, fingerprint, require, ToolchainUnavailable
 from report import publish
+from report_output import add_output_argument, prepare_output
 
 
 def algorithm_cases(algorithm):
@@ -56,12 +56,11 @@ def main():
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--verify-only", action="store_true")
     parser.add_argument("--require-all", action="store_true")
-    parser.add_argument("--output", type=Path, default=ROOT/"benchmarks/reports/determinants")
+    add_output_argument(parser)
     options = parser.parse_args()
     if options.samples < 1 or not 0 <= options.seed <= 2147483646:
         parser.error("Invalid sample count or seed")
-    # The normal saved comparison is intentionally a different default destination.
-    options.output.mkdir(parents=True, exist_ok=True)
+    options.output = prepare_output(parser, options.output, 'determinants')
     started = time.perf_counter()
     implementations, general, spd, small = [], [], [], []
     for name in options.implementations:

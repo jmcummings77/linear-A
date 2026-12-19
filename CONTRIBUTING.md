@@ -53,13 +53,14 @@ repository root, selecting their IDs explicitly:
 
 ```sh
 # Example subset; choose the implementations affected by your change.
-python3 benchmarks/run.py --verify-only --implementations go python rust --require-all --output benchmarks/reports/verification
+python3 benchmarks/run.py --verify-only --implementations go python rust --require-all
 
 # Full verification when all toolchains are available, on an ARM64 host.
-python3 benchmarks/run.py --verify-only --require-all --output benchmarks/reports/verification
+python3 benchmarks/run.py --verify-only --require-all
 ```
 
-Use `--require-all` so a missing selected toolchain is reported as a failure.
+Each run prints its fresh directory under `.build/reports/`. Use `--require-all`
+so a missing selected toolchain is reported as a failure.
 For changes to the harness or report controls, also run:
 
 ```sh
@@ -97,8 +98,9 @@ version into the general release guide.
 
 ## Benchmarks and public reports
 
-Use a separate output directory for new measurements and verification runs so
-earlier results stay intact. Do not edit timings to fit expectations. Record
+Leave the default output in place or pass `--output` a new or empty directory.
+Reserve `benchmarks/reports/` and the published experiment snapshots for
+reviewed captures. Do not edit timings to fit expectations. Record
 algorithm, compiler, and runtime differences, and distinguish instrumented
 profiles from comparative timing runs. The [benchmark guide](benchmarks/README.md)
 documents the methodology and report generation pipeline.

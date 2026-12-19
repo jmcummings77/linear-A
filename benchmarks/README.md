@@ -28,6 +28,9 @@ Download the HTML file to use it offline. The **Publish reports** workflow copie
 these saved files to GitHub Pages when they change on `main`, without rebuilding
 the libraries or rerunning measurements. It can also be run manually from Actions.
 
+For a local comparison, run the command below. It prints a fresh output
+directory under `.build/reports/` and leaves the tracked snapshots in place.
+
 ```sh
 python3 benchmarks/run.py --suite quick --profiles --require-all
 ```
@@ -62,12 +65,13 @@ python3 benchmarks/reproduce.py --runner machine-code-dot --output .build/publis
 
 # Review the output, then replace the saved report, including provenance.json.
 rsync -a --delete .build/publishable/latest/ benchmarks/reports/latest/
+python3 benchmarks/compare.py --catalog
 python3 benchmarks/check_provenance.py
 ```
 
 The wrapper supports `run.py`, `determinants.py`, `sparse.py`, and the GMRES,
-ILU, ordering, Cholesky, AMD, and IC0 benchmark runners, plus the
-`machine-code-dot` and `matmul-locality` experiment aliases. The dot experiment
+ILU, ordering, Cholesky, AMD, IC0, and multigrid benchmark runners, plus the
+`machine-code-dot`, `matmul-locality` and `nonnormal-gmres` experiment aliases. The dot experiment
 requires ARM64 macOS and all its documented toolchains on `PATH`; executable
 path overrides (`--dotnet`, `--julia`) are excluded from published commands.
 Locality requires Clang
@@ -93,7 +97,7 @@ the results, so it remains in the repository's history. This preserves source
 and invocation; hardware, operating system, dependencies and compiler environment
 still affect timings. It does not promise identical timing samples.
 
-CI and the Pages workflow check both the main reports and the two published
+CI and the Pages workflow check both the main reports and the published
 experiments. They reject missing provenance, mismatched measurement
 hashes, unavailable source commits, and HTML whose embedded measurements differ
 from `results.json`. The published comparison catalog must match the checked
@@ -115,12 +119,15 @@ profiles are not retroactively relabeled as clean.
 ### Local development runs
 
 The ordinary runners below allow working changes and reused builds for local
-experiments. Their output cannot replace published snapshots without a new
-capture through `reproduce.py`.
+experiments. By default each report gets a fresh directory under
+`.build/reports/`, including diagnostics from failed verification runs. Pass
+`--output` to choose a new or empty directory. The measurement runners reserve
+`benchmarks/reports/` and the published experiment directories for reviewed
+captures from `reproduce.py`.
 
 ```sh
 # Build and verify every implementation, without performance measurements.
-python3 benchmarks/run.py --verify-only --require-all --output benchmarks/reports/verification
+python3 benchmarks/run.py --verify-only --require-all
 
 # Work with only the toolchains installed on this machine.
 python3 benchmarks/run.py --implementations c go python --suite quick --require-all
@@ -129,17 +136,17 @@ python3 benchmarks/run.py --implementations c go python --suite quick --require-
 python3 benchmarks/run.py --no-build --suite quick --require-all
 
 # Select operations and a reproducible input seed; save a separate report.
-python3 benchmarks/run.py --implementations cpp go rust --operations multiply determinant --seed 42 --samples 5 --require-all --output benchmarks/reports/comparison
+python3 benchmarks/run.py --implementations cpp go rust --operations multiply determinant --seed 42 --samples 5 --require-all --output .build/reports/comparison
 
 # Increase matrix sizes and the target duration per sample.
 python3 benchmarks/run.py --suite full --require-all
 
 # Save eigenvalue/eigenvector comparisons separately from earlier reports.
-python3 benchmarks/run.py --operations eigen_symmetric --output benchmarks/reports/eigen --require-all
-python3 benchmarks/run.py --operations eigen_general --output benchmarks/reports/eigen-general --require-all
+python3 benchmarks/run.py --operations eigen_symmetric --output .build/reports/eigen --require-all
+python3 benchmarks/run.py --operations eigen_general --output .build/reports/eigen-general --require-all
 
 # Compare cross products and rotation matrix construction in a separate report.
-python3 benchmarks/run.py --operations cross rotation2d rotation3d --output benchmarks/reports/vectors --require-all
+python3 benchmarks/run.py --operations cross rotation2d rotation3d --output .build/reports/vectors --require-all
 ```
 
 `--implementations` takes a space-separated list. `--require-all` makes missing
@@ -197,12 +204,17 @@ API and memory ownership.
 ## What is checked and timed
 
 The [protocol](PROTOCOL.md) specifies all input generation and output rules.
+The [fixture registry](fixture_registry.py) supplies the same dense checks to
+the CLI and new live reports. Sparse reports run the library cases. The CLI
+also checks failure status, stderr and empty stdout for unrepresentable solver
+histories. Verification stays active under `python3 -O`.
+
 Correctness fixtures include rectangular and empty matrices, fractional values,
 shape errors, singular matrices, pivot changes, triangular checks, and seeded
 small determinants. Small determinant references use the independent permutation
 formula with rational arithmetic. These checks supplement each implementation's unit tests.
-There are 166 shared fixtures: 39 arithmetic, 23 symmetric eigenvalue, 20 general
-eigenvalue, 37 cross-product/rotation, and 47 solver cases. Eigenvalue cases cover known and
+The suite also checks eigenpairs, cross products, rotations, dense solves,
+SVD, pseudoinverses and regularization. Eigenvalue cases cover known and
 repeated spectra, indefinite and singular matrices, extreme scales, empty results,
 and rejected invalid inputs. Symmetric checks compare the spectrum and verify
 `A Q = Q diag(values)` and `Qᵀ Q = I`. General checks compare the complete complex
@@ -297,7 +309,7 @@ WebAssembly runtime and its bridge costs; they are not browser benchmarks.
 
 ## Reports and profiles
 
-The default output directory is `benchmarks/reports/latest`:
+Open the directory printed by the runner to inspect the following files.
 
 - `index.html` is a self-contained report with embedded data and no network assets.
   Open it directly in a browser, including offline. When a verified WebAssembly
@@ -315,10 +327,9 @@ names, source lines, measurements, compiler versions, basic OS/CPU information,
 timestamps, and Git provenance remain available. Raw profiles and the embedded
 JavaScript/WebAssembly bundle receive the same treatment before publication.
 
-Build artifacts under `.build/` and new report directories are ignored by Git;
-the selected public snapshots listed above are tracked. Keep the JSON with any
-exported chart so its environment and measurements remain reviewable. Use
-`--output` to preserve multiple runs.
+Git ignores the default reports and builds under `.build/` and tracks the
+selected public snapshots. Keep the JSON with any exported chart so its
+environment and measurements remain reviewable.
 
 Profiles come from separate, instrumented or sampled runs of 48×48 matrix
 multiplication and do not contribute to comparative benchmark timings. Each
@@ -346,13 +357,13 @@ exact durations for each JavaScript-to-WebAssembly call.
 ## Live WebAssembly in the report
 
 The live controls execute the C-backed WebAssembly API in your current browser.
-Choose the math checks to run all 166 shared fixtures, or choose addition,
+Choose the math checks to run the fixtures embedded in that report, or choose addition,
 subtraction, scale, transpose, multiplication, trace, determinant, symmetric or general real
 eigenvalues/eigenvectors, cross products, or rotation construction to measure
 locally. Matrix sizes are limited to 16, 48,
 64, 128, or 256; determinant uses 4, 8, 16, 24, or 48, and eigendecomposition uses
 4, 8, 16, 32, or 48. Cross/3D-rotation size is fixed at 3 and 2D-rotation size at
-2. Select three or five samples. A benchmark first passes all 166 fixtures, then
+2. Select three or five samples. A benchmark first passes the embedded checks, then
 validates each batch's checksum. Eigenvalue workloads also validate the exact
 timed input's complete eigensystem before measurement; vector/rotation workloads
 check the complete result matrix independently before starting the clock.
@@ -386,14 +397,14 @@ JavaScript glue, API wrapper, worker, and fixture data, so the generated file
 needs no server or network connection. When the verified result or build is
 missing, the report explains why live execution is unavailable.
 
-Regenerate a public report from existing measurements and an existing WebAssembly
-build, without running benchmarks:
+Preview a saved report with an existing WebAssembly build without running
+benchmarks or modifying the published files.
 
 ```sh
-python3 benchmarks/report.py benchmarks/reports/latest/results.json benchmarks/reports/latest/index.html --wasm-dir .build/wasm
+python3 benchmarks/report.py benchmarks/reports/latest/results.json .build/reports/live-preview/index.html --wasm-dir .build/wasm
 
 # Keep the report as a viewer for recorded results only.
-python3 benchmarks/report.py benchmarks/reports/latest/results.json benchmarks/reports/latest/index.html --without-live
+python3 benchmarks/report.py benchmarks/reports/latest/results.json .build/reports/static-preview/index.html --without-live
 ```
 
 `--wasm-dir` selects an alternate build directory; it defaults to `.build/wasm`.
@@ -522,7 +533,7 @@ A separate instrumented build enables **Calculation steps** for multiplication:
 
 ```sh
 python3 ports/wasm/build.py --trace --output .build/wasm-trace
-python3 benchmarks/report.py benchmarks/reports/latest/results.json benchmarks/reports/latest/index.html --trace-wasm-dir .build/wasm-trace
+python3 benchmarks/report.py benchmarks/reports/latest/results.json .build/reports/trace-preview/index.html --trace-wasm-dir .build/wasm-trace
 ```
 
 The trace records operands, products, running sums, indices, and source lines
@@ -567,7 +578,7 @@ python3 benchmarks/determinants.py --suite quick --require-all
 python3 benchmarks/determinants.py --suite full --samples 5 --require-all
 ```
 
-This separate suite defaults to `benchmarks/reports/determinants/index.html` and
+This suite writes to a fresh `.build/reports/determinants-*/` directory and
 uses the same build, verification, calibration, timing and public sanitization
 pipeline. It supports `--implementations`, `--no-build`, `--verify-only`, `--seed`,
 and `--output`. It does not overwrite the ordinary saved comparison.
@@ -599,11 +610,14 @@ added to the historical reports.
 
 ### Add profiles to a saved report
 
-A saved report can have timing measurements without stack profiles. To add
-profiles without rerunning or replacing those measurements:
+The profiler edits the selected report in place. Use a local copy to add
+profiles without changing the published files.
 
 ```sh
-python3 benchmarks/profile_report.py benchmarks/reports/vectors/results.json --operation cross --size 3
+mkdir -p .build/reports
+copy=$(mktemp -d .build/reports/profile-XXXXXX)
+cp benchmarks/reports/vectors/results.json "$copy/"
+python3 benchmarks/profile_report.py "$copy/results.json" --operation cross --size 3
 ```
 
 The workload must exist in the saved report. The command builds and checks the
@@ -622,7 +636,7 @@ The accuracy playground compares ordinary least squares, truncated SVD, and ridg
 
 Run `python3 benchmarks/gmres_bench.py --require-all` for the eleven-port
 advection–diffusion comparison (8×8 and 16×16 grids, restart 5 and 20, with and
-without right Jacobi). `--verify-only` runs 33 shared analytic, dense-LU,
+without right Jacobi). `--verify-only` runs shared analytic, dense-LU,
 restart, stagnation and breakdown cases. The ordinary sparse verification also
 includes these cases. Use `--render-only benchmarks/reports/gmres/results.json`
 to rebuild the HTML without changing recorded measurements. The public report

@@ -71,13 +71,13 @@ references before measuring them. A verification run needs Python 3.9+ and the
 selected implementation's toolchain; this example needs only Python:
 
 ```sh
-python3 benchmarks/run.py --verify-only --require-all --implementations python --output .build/verification-python
+python3 benchmarks/run.py --verify-only --require-all --implementations python
 ```
 
 Add runner IDs such as `c`, `go`, or `rust` after `--implementations` to include
 other installed toolchains. `--require-all` makes a missing selected toolchain
-an error. Results go into the chosen output directory; use a different directory
-for a new run to preserve earlier evidence.
+an error. Each run prints the path to its new directory under `.build/reports/`.
+Use `--output` to choose a new or empty directory outside the published reports.
 
 For timing, profiling, executable overrides, specialized solver suites, and
 publication captures, follow the [benchmark guide](../benchmarks/README.md).

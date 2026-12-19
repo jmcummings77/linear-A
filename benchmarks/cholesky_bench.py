@@ -4,6 +4,7 @@ import argparse,datetime,json,math,os,platform,random,re,statistics,time
 from pathlib import Path
 import run,sparse
 from publication import PublicSanitizer
+from report_output import add_output_argument, prepare_output
 from report import json_for_html
 from report_design import apply_report_design
 from ordering_reference import rcm,permute
@@ -64,9 +65,20 @@ def render(data,destination,*,live_override=None, published=False):
     Path(destination).write_text(apply_report_design(html))
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--no-build',action='store_true');p.add_argument('--verify-only',action='store_true');p.add_argument('--require-all',action='store_true');p.add_argument('--languages',nargs='+',choices=run.NAMES,default=list(run.NAMES));p.add_argument('--sizes',nargs='+',type=int,default=[12]);p.add_argument('--samples',type=int,default=3);p.add_argument('--output',type=Path,default=HERE/'reports/cholesky');p.add_argument('--render-only',type=Path);args=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--no-build',action='store_true')
+    p.add_argument('--verify-only',action='store_true')
+    p.add_argument('--require-all',action='store_true')
+    p.add_argument('--languages',nargs='+',choices=run.NAMES,default=list(run.NAMES))
+    p.add_argument('--sizes',nargs='+',type=int,default=[12])
+    p.add_argument('--samples',type=int,default=3)
+    add_output_argument(p)
+    p.add_argument('--render-only',type=Path)
+    args=p.parse_args()
     if args.render_only:render(json.loads(args.render_only.read_text()),args.render_only.with_name('index.html'));return 0
     if not 1<=args.samples<=100 or any(n<2 or n>32 for n in args.sizes):p.error('sizes must be 2–32 and samples 1–100')
+    if not args.verify_only:
+        args.output = prepare_output(p, args.output, 'cholesky')
     start=time.perf_counter();implementations=[]
     for name in args.languages:
         impl=dict(id=name,name=run.LABELS[name])
@@ -77,6 +89,8 @@ def main():
     available=[i for i in implementations if i['status']=='passed'];results=[] if args.verify_only else benchmark(available,args.sizes,args.samples)
     if not args.verify_only:
         data=dict(schema_version=1,created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),revision=run.require(['git','rev-parse','HEAD']).strip(),dirty=bool(run.require(['git','status','--porcelain']).strip()),source_sha256=run.fingerprint(),suite='sparse-cholesky-v1',seed=2026,total_seconds=time.perf_counter()-start,machine=dict(os=platform.system(),release=platform.release(),architecture=platform.machine(),logical_cpus=os.cpu_count()),implementations=implementations,results=results,profiles=[],methodology=dict(numeric_type='IEEE 754 binary64',matrix_layout='Symmetric positive-definite five-point diffusion, conductivity 1–100. Grid order and seeded scrambled order describe the same system.',timing='In-process monotonic clock. Symbolic includes analysis and packed pattern checksum. Factor includes numerical factorization with an existing plan, lower-factor export and checksum. Solve reuses an existing factor, including solution allocation and checksum. Total directly measures analysis, factorization, solve and, for RCM, ordering, matrix/RHS permutation and restoring original coordinates. Explicit cleanup is included; managed GC follows runtime policy. Parsing, process startup, compilation and initial CSR creation excluded.',warmup='Three warmups per process. Calibration targets 20 ms, capped at 10,000 repetitions.',sampling='Three serial samples by default with seeded randomized port order. Median and MAD. Independent dense Cholesky, relative reconstruction error and original-coordinate solution residual checked before timing.',storage='Logical lower-factor storage: 8-byte values plus 8-byte indices and row offsets. Excludes symbolic plan, source-pattern snapshot, temporary graph, permutation and runtime overhead. Actual native index widths and object layouts vary.',profiles='No profiles collected for this suite. The live animation shows actual symbolic elimination steps, not sampled execution time.',limitations='Educational row-oriented Cholesky with sparse row intersections; no supernodes, pivoting, shifts or BLAS. Exact numeric symmetry required. Nonfinite arithmetic and nonpositive computed pivots rejected. Positive pivots do not certify exact-real definiteness under arbitrary roundoff. RCM is a bandwidth heuristic and need not minimize fill or runtime; AMD is not included. Small workloads and three samples limit generalization.'))
-        data=PublicSanitizer().report(data);args.output.mkdir(parents=True,exist_ok=True);(args.output/'results.json').write_text(json.dumps(data,indent=2,allow_nan=False)+'\n');render(data,args.output/'index.html')
+        data=PublicSanitizer().report(data)
+        (args.output/'results.json').write_text(json.dumps(data,indent=2,allow_nan=False)+'\n')
+        render(data,args.output/'index.html')
     return int(not available or any(i['status']=='failed' or (args.require_all and i['status']=='unavailable') for i in implementations) or any(r['status']!='passed' for r in results))
 if __name__=='__main__':raise SystemExit(main())

@@ -93,8 +93,9 @@ python3 benchmarks/multigrid_bench.py --sizes 7 15 31 --samples 3
 
 The published report includes a [source record](../benchmarks/reports/multigrid/provenance.json) with the full clean source commit, Git tree, invocation and measurement hashes. To reproduce its workload, check out that revision in a fresh clone, install the recorded toolchains, and run the recorded command with `<output>` replaced by a new directory. Hardware and runtime variation mean timings will differ.
 
-The standalone report is saved under `benchmarks/reports/multigrid/` and linked
-from the report directory. The suite compares plain CG, Jacobi, IC(0) and MG,
+Local runs print their fresh directory under `.build/reports/`. The published
+snapshot lives under `benchmarks/reports/multigrid/` and is linked from the
+report directory. The suite compares plain CG, Jacobi, IC(0) and MG,
 with prepared and directly measured total solves. Jacobi is scalar scaling on
 this operator and does not reduce CG iterations. Saved runs use a deterministic
 broad-spectrum solution; the live sine examples can converge in very few plain

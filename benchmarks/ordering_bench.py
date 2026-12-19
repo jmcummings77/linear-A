@@ -4,6 +4,7 @@ import argparse,base64,datetime,json,math,os,platform,random,re,statistics,time
 from pathlib import Path
 import run,sparse
 from publication import PublicSanitizer
+from report_output import add_output_argument, prepare_output
 from report import json_for_html
 from report_design import apply_report_design
 from ordering_reference import rcm,permute,bandwidth,fixtures,check_solve
@@ -71,9 +72,20 @@ def render(data,destination,*,live_override=None, published=False):
     Path(destination).write_text(apply_report_design(html))
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--no-build',action='store_true');p.add_argument('--verify-only',action='store_true');p.add_argument('--require-all',action='store_true');p.add_argument('--languages',nargs='+',choices=run.NAMES,default=list(run.NAMES));p.add_argument('--sizes',nargs='+',type=int,default=[12]);p.add_argument('--samples',type=int,default=3);p.add_argument('--output',type=Path,default=HERE/'reports/ordering');p.add_argument('--render-only',type=Path);args=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--no-build',action='store_true')
+    p.add_argument('--verify-only',action='store_true')
+    p.add_argument('--require-all',action='store_true')
+    p.add_argument('--languages',nargs='+',choices=run.NAMES,default=list(run.NAMES))
+    p.add_argument('--sizes',nargs='+',type=int,default=[12])
+    p.add_argument('--samples',type=int,default=3)
+    add_output_argument(p)
+    p.add_argument('--render-only',type=Path)
+    args=p.parse_args()
     if args.render_only:render(json.loads(args.render_only.read_text()),args.render_only.with_name('index.html'));return 0
     if not 1<=args.samples<=100 or any(n<2 or n>32 for n in args.sizes):p.error('sizes must be 2–32 and samples 1–100')
+    if not args.verify_only:
+        args.output = prepare_output(p, args.output, 'ordering')
     start=time.perf_counter();implementations=[]
     for name in args.languages:
         impl=dict(id=name,name=run.LABELS[name])
@@ -84,6 +96,8 @@ def main():
     available=[i for i in implementations if i['status']=='passed'];results=[] if args.verify_only else benchmark(available,args.sizes,args.samples)
     if not args.verify_only:
         data=dict(schema_version=1,created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),revision=run.require(['git','rev-parse','HEAD']).strip(),dirty=bool(run.require(['git','status','--porcelain']).strip()),source_sha256=run.fingerprint(),suite='rcm-ordering-v1',seed=2026,total_seconds=time.perf_counter()-start,machine=dict(os=platform.system(),release=platform.release(),architecture=platform.machine(),logical_cpus=os.cpu_count()),implementations=implementations,results=results,profiles=[],methodology=dict(numeric_type='IEEE 754 binary64',matrix_layout='Five-point transport: conductivity 1–100, diffusivity 0.2, speed 4, angle 30°. Grid order and seeded scrambled order represent the same operator. Stored zeros count as graph edges; diagonal ignored; nonsymmetric pattern symmetrized by union.',timing='In-process monotonic clock. RCM: ordering plus checksum. Permute: CSR permutation plus packed-array checksum. Setup: ILU construction and shape checksum. Solve: GMRES with factor prepared outside timing. Total: measured ordering (RCM only), CSR and RHS permutation (RCM only), ILU construction, GMRES, restoring original variable order (RCM only), checksum and explicit cleanup. Managed GC follows runtime policy. Parsing, process startup, compilation and input CSR creation excluded.',warmup='Three warmup calls per process, 20 ms calibration target capped at 10,000 repetitions.',sampling='Three serial samples by default, seeded randomized port order; median and MAD. Each repetition starts from zero; restart 20, rtol 1e-10, limit 3000. Nonconstant known solution and independent true residual in original coordinates checked before timing.',profiles='No profiles collected for this suite.',limitations='RCM uses minimum-degree component seeds, degree/index neighbor ties, and reverses the whole traversal; no pseudo-peripheral search. It is a heuristic: neither smaller bandwidth nor faster convergence is guaranteed. ILU(0) has no pivoting or fill; failures are retained. Preconditioned solve times exclude preprocessing; total times include it and are independently measured. Logical CSR/ILU storage is unchanged by permutation; permutation arrays and graph work add temporary storage. Small workloads, JIT/GC effects and three samples limit generalization.'))
-        data=PublicSanitizer().report(data);args.output.mkdir(parents=True,exist_ok=True);(args.output/'results.json').write_text(json.dumps(data,indent=2,allow_nan=False)+'\n');render(data,args.output/'index.html')
+        data=PublicSanitizer().report(data)
+        (args.output/'results.json').write_text(json.dumps(data,indent=2,allow_nan=False)+'\n')
+        render(data,args.output/'index.html')
     return int(not available or any(i['status']=='failed' or (args.require_all and i['status']=='unavailable') for i in implementations) or any(r['status']!='passed' for r in results))
 if __name__=='__main__':raise SystemExit(main())

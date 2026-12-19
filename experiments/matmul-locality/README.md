@@ -45,7 +45,7 @@ python3 experiments/matmul-locality/run.py --verify-only --sanitize --blas
 # Fresh measurements and separate native profiles, including optional BLAS.
 python3 experiments/matmul-locality/run.py --blas --profiles
 
-# Save a repeat separately, preserving the committed measurement snapshot.
+# Choose a specific new or empty output directory.
 python3 experiments/matmul-locality/run.py --blas --profiles \
   --output /tmp/linear-a-locality-repeat
 
@@ -53,6 +53,9 @@ python3 experiments/matmul-locality/run.py --blas --profiles \
 python3 experiments/matmul-locality/run.py \
   --render experiments/matmul-locality/results/results.json
 ```
+
+Measurements and HTML previews default to a fresh directory under
+`.build/reports/`. The runner prints the path before starting work.
 
 Omit `--blas` outside macOS. Native sampling currently uses macOS `sample` and
 attaches only to the process launched for that profile. If it is unavailable,

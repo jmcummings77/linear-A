@@ -20,6 +20,7 @@ ROOT = HERE.parents[1]
 BUILD = HERE / '.build'
 sys.path.insert(0, str(ROOT / 'benchmarks'))
 from publication import PublicSanitizer
+from report_output import add_output_argument, prepare_output
 from report_design import apply_report_design
 from profile_publication import sanitize_macos_sample
 from profiles import parse_macos_sample
@@ -188,17 +189,20 @@ def main():
     parser.add_argument('--sanitize',action='store_true',help='address/undefined sanitizers; correctness only')
     parser.add_argument('--samples',type=int,default=5)
     parser.add_argument('--shapes',type=shape,nargs='+',default=list(map(shape,['32x32x32','128x128x128','256x256x256','512x512x512','96x257x65'])))
-    parser.add_argument('--output',type=Path,default=HERE/'results')
+    add_output_argument(parser)
     parser.add_argument('--render',type=Path,help='render existing JSON without building or measuring')
     args=parser.parse_args()
     if args.render:
-        args.output.mkdir(parents=True,exist_ok=True);render(json.loads(args.render.read_text()),args.output);return
+        output = prepare_output(parser, args.output, 'matmul-locality')
+        render(json.loads(args.render.read_text()), output)
+        return
     if args.samples<3 or args.samples>30:parser.error('samples must be between 3 and 30')
     if args.sanitize and not args.verify_only:parser.error('--sanitize requires --verify-only')
+    if not args.verify_only:
+        output = prepare_output(parser, args.output, 'matmul-locality')
     runner,variants,build_info=build(args.blas,args.sanitize)
     checks=verify(runner,variants);print('%d exact/rational correctness checks passed'%len(checks),flush=True)
     if args.verify_only:return
-    output=args.output;output.mkdir(parents=True,exist_ok=True)
     records=[];rng=random.Random(9211)
     for dimensions in args.shapes:
         for mode in ('reused','allocated'):

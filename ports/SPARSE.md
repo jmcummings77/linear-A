@@ -100,7 +100,8 @@ assert result.converged
 
 `python3 benchmarks/sparse.py --require-all` builds and validates every port,
 then measures dense/CSR products and CG with/without Jacobi on the same
-five-point SPD diffusion systems. Use `--no-build --verify-only` to run just the shared
+five-point SPD diffusion systems. The runner prints the fresh report directory
+under `.build/reports/`. Use `--no-build --verify-only` to run just the shared
 checks without writing a report. They include analytic answers, invalid
 storage, zero and empty cases, solver failures and independent residual checks of
 every captured frame. Without capture, the checks still verify the initial and
