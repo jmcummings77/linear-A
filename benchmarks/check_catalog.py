@@ -50,10 +50,24 @@ def validate_catalog(repo_root):
     if not isinstance(snapshots, list) or not 2 <= len(snapshots) <= 30:
         raise ValueError("comparison catalog must contain 2–30 snapshots")
 
-    reports = [select_public(json.loads(source.read_text(encoding="utf-8")), published=True)
-               for source in sorted((repo_root / "benchmarks/reports").glob("*/results.json"))]
+    # Match each timed report once. Labels and display order are presentation
+    # choices, and two distinct source files may have identical public data.
+    unmatched = {}
+    for source in sorted((repo_root / "benchmarks/reports").glob("*/results.json")):
+        report = select_public(json.loads(source.read_text(encoding="utf-8")), published=True)
+        if report["results"]:  # compare.py --catalog skips verification-only runs
+            unmatched[source.parent.name] = report
+
     for index, snapshot in enumerate(snapshots):
-        if not isinstance(snapshot, dict) or snapshot.get("data") not in reports:
+        data = snapshot.get("data") if isinstance(snapshot, dict) else None
+        match = next((name for name, report in unmatched.items() if data == report), None)
+        if match is None:
             raise ValueError(
-                "comparison snapshot %d does not match a recorded report; "
+                "comparison snapshot %d does not match a recorded report or repeats a snapshot; "
                 "regenerate the public catalog with benchmarks/compare.py --catalog" % (index + 1))
+        del unmatched[match]
+
+    if unmatched:
+        raise ValueError(
+            "comparison catalog is missing %s; regenerate the public catalog with "
+            "benchmarks/compare.py --catalog" % ", ".join(unmatched))

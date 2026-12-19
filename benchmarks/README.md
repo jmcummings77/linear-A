@@ -100,8 +100,9 @@ still affect timings. It does not promise identical timing samples.
 CI and the Pages workflow check both the main reports and the published
 experiments. They reject missing provenance, mismatched measurement
 hashes, unavailable source commits, and HTML whose embedded measurements differ
-from `results.json`. The published comparison catalog must match the checked
-reports; regenerate it with `python3 benchmarks/compare.py --catalog` after
+from `results.json`. The published comparison catalog includes every report with
+timing rows exactly once. Verification-only runs have no rows to compare.
+Regenerate the catalog with `python3 benchmarks/compare.py --catalog` after
 replacing a saved run. HTML presentation may still be refreshed without changing
 measurement artifacts or their provenance. Commit a completed report before
 capturing another run, or keep intermediate captures under ignored `.build/`.

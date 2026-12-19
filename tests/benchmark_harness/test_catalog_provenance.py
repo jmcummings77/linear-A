@@ -28,6 +28,9 @@ class CatalogProvenanceTests(unittest.TestCase):
                          "samples": [{"elapsed_ns": 100, "iterations": 2, "ns_per_op": 50}]}],
         }
         self.source.write_text(json.dumps(self.report))
+        self.baseline = self.root / "benchmarks/reports/baseline/results.json"
+        self.baseline.parent.mkdir(parents=True)
+        self.baseline.write_text(json.dumps(self.report))
         self.catalog = self.root / "benchmarks/comparison/index.html"
         self.catalog.parent.mkdir(parents=True)
         self.snapshots = [{"label": label, "data": select_public(self.report)}
@@ -44,11 +47,37 @@ class CatalogProvenanceTests(unittest.TestCase):
         self.catalog.write_text('<h1>Restyled</h1>' + self.catalog.read_text())
         validate_catalog(self.root)
 
+    def test_distinct_timed_report_cannot_be_omitted_or_replaced_by_a_duplicate(self):
+        # The catalog still has two valid snapshots after this report is added.
+        extra = self.root / "benchmarks/reports/extra/results.json"
+        extra.parent.mkdir(parents=True)
+        measured = dict(self.report, revision="c" * 40)
+        extra.write_text(json.dumps(measured))
+        with self.assertRaisesRegex(ValueError, "missing.*extra"):
+            validate_catalog(self.root)
+
+        self.snapshots.append(copy.deepcopy(self.snapshots[0]))
+        self.write_catalog()
+        with self.assertRaisesRegex(ValueError, "repeats"):
+            validate_catalog(self.root)
+
+        self.snapshots[2]["data"] = select_public(measured)
+        self.snapshots.reverse()
+        self.write_catalog()
+        validate_catalog(self.root)
+
+    def test_verification_only_reports_are_excluded_from_the_catalog(self):
+        verification = self.root / "benchmarks/reports/check/results.json"
+        verification.parent.mkdir(parents=True)
+        verification.write_text(json.dumps(dict(self.report, results=[])))
+        validate_catalog(self.root)
+
     def test_published_paths_are_independent_of_validator_username_and_checkout(self):
         command = ["dotnet", "build", "benchmarks/dotnet/Runner.csproj",
                    "--output", ".build/c/runner"]
         self.report["implementations"][0]["build_commands"] = [command]
         self.source.write_text(json.dumps(self.report))
+        self.baseline.write_text(json.dumps(self.report))
         for snapshot in self.snapshots:
             snapshot["data"]["implementations"][0]["build_commands"] = [command]
         self.write_catalog()
