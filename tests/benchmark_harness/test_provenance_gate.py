@@ -2,6 +2,7 @@
 import copy
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -90,6 +91,7 @@ class ProvenanceGateTests(unittest.TestCase):
         self.write_results()
         self.provenance["artifacts"] = artifact_hashes(self.report)
         self.write_provenance()
+        shutil.copytree(self.report, self.report.with_name("baseline"))
         catalog = self.root / "benchmarks/comparison/index.html"
         catalog.parent.mkdir(parents=True)
         snapshots = [{"label": label, "data": select_public(self.data)}
@@ -168,6 +170,11 @@ class ProvenanceGateTests(unittest.TestCase):
         self.make_legacy()
         (self.report / "index.html").write_text(
             '<script id="data" type="application/json">{}</script>')
+        self.assert_rejected("embedded measurements differ")
+
+    def test_embedded_number_does_not_match_a_boolean_in_the_source(self):
+        html = self.report / "index.html"
+        html.write_text(html.read_text().replace('"dirty": false', '"dirty": 0'))
         self.assert_rejected("embedded measurements differ")
 
     def test_legacy_profiles_cannot_change_or_disappear(self):

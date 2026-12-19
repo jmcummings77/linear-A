@@ -122,6 +122,12 @@ class CatalogProvenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "regenerate the public catalog"):
             validate_catalog(self.root)
 
+    def test_boolean_is_not_a_numeric_schema_version(self):
+        self.snapshots[1]["data"]["schema_version"] = True
+        self.write_catalog()
+        with self.assertRaisesRegex(ValueError, "does not match a recorded report"):
+            validate_catalog(self.root)
+
     def test_missing_duplicate_or_unclosed_snapshots_are_rejected(self):
         original = self.catalog.read_text()
         for content in ("<html></html>", original + original, original.removesuffix("</script>")):
