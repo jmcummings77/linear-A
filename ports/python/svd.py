@@ -1,5 +1,6 @@
 """Economy SVD using cyclic one-sided Jacobi rotations (no Gram matrix)."""
 import math
+import sys
 from typing import NamedTuple
 
 
@@ -25,6 +26,11 @@ def decompose(source, tolerance=1e-12, max_sweeps=100):
     b = [x / scale for x in raw]
     if any(x and not y for x, y in zip(raw, b)):
         raise ArithmeticError('SVD scaling would discard a nonzero entry')
+    if any(0 < abs(y) < sys.float_info.min for y in b):
+        # Re-read the original entries before a subnormal quotient loses bits.
+        # A peak of 2^512 leaves ample headroom for rotations and hypot.
+        scale = math.ldexp(scale, -512)
+        b = [x / scale for x in raw]
     v = [float(i == j) for i in range(n) for j in range(n)]
     def norm(j):
         total = 0.0

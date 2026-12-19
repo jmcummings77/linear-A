@@ -205,3 +205,13 @@ svdResult.U[0,0] <- 99.
 equal svdSource[0,0] 3.
 rejects (fun () -> svdSource.Svd(tolerance=Double.NaN) |> ignore)
 rejects (fun () -> svdSource.Svd(maxSweeps=0) |> ignore)
+
+// Scaling by 2^1023 alone rounds the small column to subnormal entries.
+let tinyEntry = Math.ScaleB(1.25, -51)
+let mixedSvd = Matrix.FromArray(3, 2, [|Math.ScaleB(1., 1023); 0.; 0.; tinyEntry; 0.; tinyEntry|])
+let mixedRhs = Matrix.FromArray(3, 1, [|0.; tinyEntry; tinyEntry|])
+let factors = mixedSvd.Svd()
+near (factors.Values[1] / tinyEntry) (sqrt 2.)
+near (Double.Hypot(factors.U[1,1], factors.U[2,1])) 1.
+near (mixedSvd.SolveMinimumNorm(mixedRhs, relativeCutoff=0.)[1,0]) 1.
+near (mixedSvd.SolveRidge(mixedRhs, 2. * tinyEntry * tinyEntry)[1,0]) 0.5

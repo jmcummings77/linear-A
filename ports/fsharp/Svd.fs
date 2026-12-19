@@ -23,6 +23,15 @@ module MatrixSvd =
             let scaling = if largest=0.0 then 1.0 else largest
             let b = Array.map (fun x -> x/scaling) raw
             if Array.exists2 (fun x y -> x<>0.0 && y=0.0) raw b then raise (ArithmeticException("SVD scaling discards an entry."))
+            // Recompute from the original entries to preserve small column directions.
+            // Raising the working exponents by 512 leaves room for hypot and rotations.
+            let scaling =
+                if Array.exists Double.IsSubnormal b then
+                    let divisor = Math.ScaleB(scaling, -512)
+                    for i in 0 .. b.Length - 1 do
+                        b[i] <- raw[i] / divisor
+                    divisor
+                else scaling
             let v = (Matrix.Identity(n)).ToArray()
             let norm j =
                 let mutable sum = 0.0

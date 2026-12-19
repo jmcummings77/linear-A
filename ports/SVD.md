@@ -45,8 +45,13 @@ one-sided Jacobi approach, not a port of LAPACK or a claim to LAPACK's robustnes
 or speed. [LAPACK DGESVJ](https://www.netlib.org/lapack/explore-html/d9/deb/group__gesvj_ga7aec05d2a1523bbeee77ece21b12187c.html)
 provides a reference description of that algorithm family.
 
-Scaling rejects an input if dividing by its largest entry would turn a nonzero
-entry into zero. Singular values that overflow, or nonzero computed norms that
+Scaling rejects an input if dividing by its largest absolute entry would turn a
+nonzero entry into zero. If any quotient is subnormal, the solver recomputes
+the working matrix from the original entries with a divisor smaller by a factor
+of 2^512. Even the smallest nonzero quotient is then in the normal range, and
+the largest entry still leaves ample room for rotations and `hypot`. This
+preserves precision in tiny columns before computing lengths and directions.
+Singular values that overflow, or nonzero computed norms that
 underflow when rescaled, also fail explicitly. If a required rotation angle is
 below the smallest normal float64 value, the smaller working column is deflated
 to zero. Its norm is negligible relative to the larger column, but this limits

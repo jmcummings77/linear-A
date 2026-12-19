@@ -19,6 +19,11 @@ def ridge_fixtures():
     add('wide multiple RHS',matrix(1,3,[1,1,0]),matrix(1,2,[2,4]),2,matrix(3,2,[.5,1,.5,1,0,0]))
     add('rank deficient inconsistent',matrix(2,2,[1,1,2,2]),matrix(2,1,[1,3]),4,matrix(2,1,[.5,.5]))
     add('tall',matrix(3,2,[1,0,0,1,1,1]),matrix(3,1,[1,2,4]),1,matrix(2,1,[1.125,1.625]))
+    # Orthogonal columns, b equals the second column, and lambda = ||b||².
+    # The second coefficient is therefore ||b||² / (||b||² + lambda) = 1/2.
+    t = 2.0**-51
+    add('mixed-scale tall', matrix(3,2,[2.0**1023,0,0,t,0,t]),
+        matrix(3,1,[0,t,t]), 2*t*t, matrix(2,1,[0,0.5]))
     add('zero lambda rank deficient',matrix(1,3,[1,1,0]),matrix(1,1,[2]),0,matrix(3,1,[1,1,0]))
     add('signed diagonal',matrix(2,2,[-2,0,0,1]),matrix(2,2,[3,6,4,8]),1,matrix(2,2,[-1.2,-2.4,2,4]))
     for m,n,c in [(0,3,2),(3,0,2),(3,2,0),(3,2,2),(2,3,2)]:

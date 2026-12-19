@@ -45,10 +45,22 @@ func (a *Matrix) SVDWith(tolerance float64, maxSweeps int) (*SingularValueDecomp
 	}
 	b := make([]float64, m*n)
 	v := make([]float64, n*n)
+	subnormal := false
 	for i, x := range a.values {
 		b[i] = x / scale
 		if x != 0 && b[i] == 0 {
 			return fail("SVD scaling discards an entry")
+		}
+		if b[i] != 0 && math.Abs(b[i]) < 0x1p-1022 {
+			subnormal = true
+		}
+	}
+	if subnormal {
+		// Recover precision from the original entries. A peak of 2^512
+		// leaves ample headroom for rotations and Hypot.
+		scale = math.Ldexp(scale, -512)
+		for i, x := range a.values {
+			b[i] = x / scale
 		}
 	}
 	for j := 0; j < n; j++ {

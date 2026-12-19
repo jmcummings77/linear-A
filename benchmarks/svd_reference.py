@@ -21,6 +21,17 @@ def svd_fixtures():
         add('rotated spectrum %g'%scale,3,2,[scale*x for x in [2.16,-2.88,2.88,-3.84,1.6,1.2]],[6*scale,2*scale])
     add('small isolated value',2,2,[1,0,0,1e-200],[1,1e-200])
     add('small correlated column',2,2,[1,1e-150,0,1e-150],[1,1e-150])
+    # t / large is exactly the smallest binary64 subnormal. Rounding the
+    # working column norm there used to produce a singular vector of norm √2.
+    large, t = 2.0**1023, 2.0**-51
+    spectrum = [large, math.sqrt(2) * t]
+    add('mixed-scale tall', 3, 2, [large, 0, 0, t, 0, t], spectrum)
+    add('mixed-scale wide', 2, 3, [large, 0, 0, 0, t, t], spectrum)
+    # This positive definite block has eigenvalues 3d and d. The first
+    # scaling would round both d and 2d, even before a Jacobi rotation.
+    d = 1.25 * t
+    add('mixed-scale correlated pair', 3, 3,
+        [large, 0, 0, 0, 2*d, d, 0, d, 2*d], [large, 3*d, d])
     rng=random.Random(28491)
     for m,n in [(3,3),(5,3),(3,5),(9,6)]:
         add('generated %dx%d'%(m,n),m,n,[rng.uniform(-1,1) for _ in range(m*n)])
