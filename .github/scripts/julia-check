@@ -1,4 +1,11 @@
 #!/bin/sh
 # Each verification case starts a new process. Limit per-case compilation
 # here only. Library tests, package consumers and timings use normal Julia.
+
+# For "check svd ROWS COLS" with both dimensions >= 10, compiling the
+# sweeps is much faster than interpreting them under the runner timeout.
+case "$*" in
+    *" check svd "[0-9][0-9]*" "[0-9][0-9]*) exec julia "$@" ;;
+esac
+
 exec julia --compile=min -O0 "$@"
