@@ -176,6 +176,38 @@ public class GmresTests
         Assert.That(r.Residuals[0], Is.EqualTo(double.Hypot(1, 1)));
     }
 
+    [Test]
+    public void OverflowingTriangularSolutionIsRejectedBeforeIlu()
+    {
+        var a = new CSRMatrix(1, 1, [0, 1], [0], [1e-308]);
+        var identity = new ILU0(new CSRMatrix(1, 1, [0, 1], [0], [1]));
+        var r = a.Gmres([2], preconditioner: identity, capture: true);
+
+        AssertUnacceptedStep(r, "nonfinite", 1);
+        Assert.That(r.Residuals, Is.EqualTo(new[] { 2.0 }));
+    }
+
+    [Test]
+    public void OverflowingBasisCombinationPreservesTheLastAcceptedStep()
+    {
+        // The second step has finite Krylov coefficients (1.52e308, -1.36e308),
+        // but combining the basis vectors gives a first component of 2e308.
+        var a = new CSRMatrix(2, 2, [0, 1, 2], [0, 1], [0.3, 2]);
+        var identity = new ILU0(new CSRMatrix(2, 2, [0, 1, 2], [0, 1], [1, 1]));
+        var b = new[] { 6e307, 8e307 };
+        var first = a.Gmres(b, maxIterations: 1, preconditioner: identity, capture: true);
+        var r = a.Gmres(b, preconditioner: identity, capture: true);
+
+        Assert.That(r.Converged, Is.False);
+        Assert.That(r.Reason, Is.EqualTo("nonfinite"));
+        Assert.That(r.Iterations, Is.EqualTo(1));
+        Assert.That(r.X, Is.EqualTo(first.X));
+        Assert.That(r.Residuals, Is.EqualTo(first.Residuals));
+        Assert.That(r.EstimatedResiduals, Is.EqualTo(first.EstimatedResiduals));
+        Assert.That(r.Iterates, Is.EqualTo(first.Iterates));
+        Assert.That(r.Restarts, Is.Empty);
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void OverflowingPreconditionerDoesNotAppendAHistoryEntry(bool ilu)
