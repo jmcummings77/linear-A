@@ -11,6 +11,34 @@ test('missing and failed rows are never represented as zero timings',()=>{
  const a=raw(),b=raw();b.results[0].size=32;const r=compare(normalize(a),normalize(b));assert.equal(r.rows.length,2);assert.ok(r.rows.every(row=>row.ratio===null));
  b.results[0].size=16;b.results[0].status='failed';assert.equal(compare(normalize(a),normalize(b)).rows[0].ratio,null);
 });
+test('sparse problem and ordering distinguish workloads when joining and exporting',()=>{
+ const a=raw([10]),b=raw([20]);
+ const row=(data,problem,ordering)=>({...data.results[0],problem,ordering});
+ a.results=[row(a,'grid','natural'),row(a,'grid','rcm'),row(a,'scrambled','natural')];
+ b.results=[row(b,'scrambled','natural'),row(b,'grid','amd'),row(b,'grid','rcm')];
+ const left=normalize(a),right=normalize(b);
+ const result=compare(left,right);
+ const exported=exportComparison(left,right,result);
+ assert.deepEqual(exported.rows.map(r=>[r.problem,r.ordering,r.ratio]),[
+  ['grid','natural',null],['grid','rcm',2],['scrambled','natural',2],['grid','amd',null],
+ ]);
+ a.results.push({...a.results[0]});
+ assert.throws(()=>normalize(a),/Duplicate workload/);
+});
+test('optional workload labels are validated, and omitted labels never match a named problem',()=>{
+ const plain=raw(),graph=raw();
+ graph.results[0].problem='shifted-prism';
+ const result=compare(normalize(plain),normalize(graph));
+ assert.equal(result.rows.length,2);
+ assert.ok(result.rows.every(r=>r.ratio===null));
+ for(const field of ['problem','ordering']){
+  for(const invalid of ['/Users/private','<b>name</b>',false,{},'',null]){
+   const data=raw();
+   data.results[0][field]=invalid;
+   assert.throws(()=>normalize(data),/Invalid workload/);
+  }
+ }
+});
 test('seed and timing-contract mismatches withhold ratios; toolchains warn',()=>{
  for(const edit of [d=>d.seed++,d=>d.methodology.timing='different',d=>d.methodology.workload_version='v2',d=>delete d.methodology.warmup]){
   const b=raw();edit(b);assert.equal(compare(normalize(raw()),normalize(b)).rows[0].ratio,null);

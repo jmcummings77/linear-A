@@ -7,15 +7,21 @@ import random
 OPERATIONS = ("add", "subtract", "scale", "transpose", "multiply", "trace", "determinant")
 
 
+def ensure(condition, message):
+    """Keep verification active when Python runs with -O or PYTHONOPTIMIZE."""
+    if not condition:
+        raise AssertionError(message)
+
+
 def matrix(rows, cols, values):
-    assert len(values) == rows * cols
+    ensure(len(values) == rows * cols, "wrong fixture matrix size")
     return {"rows": rows, "cols": cols, "values": list(values)}
 
 
 def determinant(a):
     """Leibniz formula: independent of the elimination algorithms in the ports."""
     n = a["rows"]
-    assert n == a["cols"] and n <= 5
+    ensure(n == a["cols"] and n <= 5, "expected a small square determinant fixture")
     total = Fraction(0)
     for p in permutations(range(n)):
         inversions = sum(p[i] > p[j] for i in range(n) for j in range(i + 1, n))
@@ -129,7 +135,7 @@ def benchmark_determinant(a, denominator=16):
         for i in range(k+1,n):
             for j in range(k+1,n):
                 numerator = rows[i][j]*value-rows[i][k]*rows[k][j]
-                assert numerator % previous == 0
+                ensure(numerator % previous == 0, "inexact division in determinant oracle")
                 rows[i][j] = numerator//previous
             rows[i][k] = 0
         previous = value

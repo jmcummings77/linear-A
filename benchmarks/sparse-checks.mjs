@@ -50,13 +50,26 @@ export function checkSparse(api,cases) {
     const r=output,n=test.a.rows;
     assert(r.reason===test.reason&&r.converged===(r.reason==='converged'),`${test.name}: stop reason`);
     assert(Number.isInteger(r.iterations)&&r.iterations>=0&&r.iterations<=test.options.limit&&r.residuals.length===r.iterations+1,`${test.name}: history length`);
-    assert(r.x.length===n&&r.x.every(Number.isFinite)&&r.residuals.every(Number.isFinite),`${test.name}: finite result`);
+    assert(r.x.length===n&&r.x.every(Number.isFinite)&&r.residuals.every(v=>Number.isFinite(v)&&v>=0),`${test.name}: finite result and nonnegative norms`);
+    if(r.iterations===0)assert(r.x.every(v=>v===0),`${test.name}: zero initial guess`);
     if(test.expected)assert(close(r.x,test.expected),`${test.name}: solution`);
     const residual=x=>norm(test.b.map((b,i)=>{let sum=0;for(let p=test.a.offsets[i];p<test.a.offsets[i+1];p++)sum+=test.a.values[p]*x[test.a.indices[p]];return b-sum;}));
-    if(r.converged)assert(residual(r.x)<=Math.max(test.options.atol,test.options.rtol*norm(test.b))*(1+1e-6)+(test.op==='gmres'?1e-300:1e-14),`${test.name}: convergence`);
+    // Both endpoints are independently known even when capture is disabled.
+    const initial=norm(test.b),final=residual(r.x);
+    const matches=(reported,actual)=>Number.isFinite(actual)&&Math.abs(reported-actual)<=1e-11*Math.max(initial,actual,1e-300);
+    assert(matches(r.residuals[0],initial),`${test.name}: initial true residual`);
+    assert(matches(r.residuals.at(-1),final),`${test.name}: final true residual`);
+    if(r.converged)assert(final<=Math.max(test.options.atol,test.options.rtol*initial)*(1+1e-6)+1e-300,`${test.name}: convergence`);
     assert(r.iterates.length===(test.options.capture?r.residuals.length:0),`${test.name}: frames`);
-    r.iterates.forEach((frame,i)=>assert(frame.length===n&&Math.abs(residual(frame)-r.residuals[i])<=1e-11*Math.max(r.residuals[0],r.residuals[i],1e-300),`${test.name}: true residual`));
-    if(r.iterates.length)assert(close(r.x,r.iterates.at(-1)),`${test.name}: final frame`);
+    if(r.iterates.length){
+      const last=r.iterates.at(-1);
+      assert(r.iterates[0].every(v=>v===0),`${test.name}: zero initial guess`);
+      assert(r.x.every((v,i)=>v===last[i]),`${test.name}: final frame`);
+      r.iterates.forEach((frame,i)=>{
+        assert(frame.length===n&&frame.every(Number.isFinite),`${test.name}: invalid frame`);
+        if(i>0&&i<r.iterations)assert(matches(r.residuals[i],residual(frame)),`${test.name}: true residual`);
+      });
+    }
     if(test.op==='gmres'){
       assert(r.estimatedResiduals.length===r.residuals.length&&r.estimatedResiduals.every(v=>Number.isFinite(v)&&v>=0),`${test.name}: estimates`);
       assert(r.estimatedResiduals[0]===r.residuals[0],`${test.name}: initial estimate`);

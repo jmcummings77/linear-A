@@ -2,6 +2,49 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {checkSparse} from '../benchmarks/sparse-checks.mjs';
+
+for (const op of ['cg', 'gmres']) {
+  test(`${op} checks both residual endpoints even when capture is off`, () => {
+    const fixture = {
+      name: 'identity', op, reason: 'converged',
+      a: {rows: 2, cols: 2, offsets: [0, 1, 2], indices: [0, 1], values: [1, 1]},
+      b: [3, 4], options: {rtol: 1e-10, atol: 0, limit: 2, capture: 0, restart: 2}
+    };
+    const result = {
+      reason: 'converged', converged: true, iterations: 1, x: [3, 4],
+      residuals: [5, 0], estimatedResiduals: [5, 0], iterates: [], restarts: []
+    };
+    class Stub {
+      conjugateGradient() { return result; }
+      gmres() { return result; }
+    }
+    const check = () => checkSparse({CSRMatrix: Stub}, [fixture]);
+    assert.equal(check(), 1);
+    result.residuals = [1234, 0];
+    result.estimatedResiduals = [1234, 0];
+    assert.throws(check, /initial true residual/);
+    result.residuals = [5, 0.25];
+    result.estimatedResiduals = [5, 0];
+    assert.throws(check, /final true residual/);
+
+    fixture.reason = 'iteration_limit';
+    fixture.options.limit = 0;
+    Object.assign(result, {reason: fixture.reason, converged: false, iterations: 0,
+      residuals: [5], estimatedResiduals: [5], x: [0, 0]});
+    assert.equal(check(), 1);
+    // 2b has the same residual norm as zero.
+    result.x = [6, 8];
+    assert.throws(check, /zero initial guess/);
+
+    // A finite reported norm must not mask overflow in the independent check.
+    fixture.options.limit = 1;
+    fixture.a.values[0] = 1e308;
+    Object.assign(result, {iterations: 1, residuals: [5, 5], estimatedResiduals: [5, 5]});
+    assert.throws(check, /final true residual/);
+  });
+}
+
 const source=readFileSync(new URL('../benchmarks/sparse-report.mjs',import.meta.url),'utf8');
 function setup(recorded={implementations:[],results:[],machine:{},methodology:{}},live={available:true,worker_source:'worker',capabilities:['gmres','ilu0','rhs_cache']},dimensions={width:500,height:340}){
  const elements=new Map(),timers=new Map(),workers=[],animation=[],events={},drawing=[];let tid=0;

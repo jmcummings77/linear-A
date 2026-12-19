@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {test} from 'node:test';
 const base=new URL('../',import.meta.url),read=p=>readFileSync(new URL(p,base),'utf8');
 const report=JSON.parse(read('benchmarks/reports/wasm-profile-check/results.json'));
-function harness({mobile=false}={}){
+function harness({mobile=false,catalog=false}={}){
  const nodes=new Map(),downloads=[],blobs=new Map();let next=0;
  class Element{
   constructor(tag='div'){this.tagName=tag;this.children=[];this.value='';this.textContent='';this.style={};this.attributes={};this.clientWidth=800;this.width=800;this.height=180;}
@@ -17,13 +17,48 @@ function harness({mobile=false}={}){
   click(){if(this.tagName==='a')downloads.push({href:this.href,download:this.download});}
   getContext(){return new Proxy({},{get:()=>()=>{},set:()=>true});}
  }
- const selectIds=['baseline','candidate','implementation','operation','size','visibility','sort','report-theme'];
+ const selectIds=['baseline','candidate','implementation','operation','size','problem','ordering','visibility','sort','report-theme'];
  const get=id=>{if(!nodes.has(id))nodes.set(id,new Element(selectIds.includes(id)?'select':'div'));return nodes.get(id);};
- get('snapshots').textContent=JSON.stringify([{label:'baseline',data:report},{label:'candidate',data:report}]);get('visibility').value='all';get('sort').value='identity';
+ const html=catalog?read('benchmarks/comparison/index.html'):'';
+ get('snapshots').textContent=catalog?html.split('<script id="snapshots" type="application/json">')[1].split('</script>')[0]:JSON.stringify([{label:'baseline',data:report},{label:'candidate',data:report}]);
+ get('visibility').value='all';get('sort').value='identity';
  const context={document:{getElementById:get,createElement:t=>new Element(t),documentElement:{dataset:{}}},Blob,URL:{createObjectURL:b=>{const u='blob:'+ ++next;blobs.set(u,b);return u;},revokeObjectURL:u=>blobs.delete(u)},matchMedia:()=>({matches:mobile}),getComputedStyle:()=>({getPropertyValue:()=> '#888'}),devicePixelRatio:1,addEventListener(){},setTimeout(){}};
- vm.runInNewContext(read('benchmarks/comparison/model.mjs').replaceAll('export ','')+'\n'+read('benchmarks/comparison/app.mjs'),context);
+ const script=catalog?html.split('<script type="module">')[1].split('</script>')[0]:read('benchmarks/comparison/model.mjs').replaceAll('export ','')+'\n'+read('benchmarks/comparison/app.mjs');
+ vm.runInNewContext(script,context);
  return {get,downloads,blobs};
 }
+test('the published catalog loads every saved snapshot and preserves every workload',()=>{
+ const h=harness({catalog:true}),entries=JSON.parse(h.get('snapshots').textContent);
+ assert.doesNotMatch(h.get('load-status').textContent,/Skipped/);
+ assert.equal(h.get('baseline').options.length,entries.length);
+ assert.equal(h.get('candidate').options.length,entries.length);
+ for(const [i,{label,data}] of entries.entries()){
+  h.get('baseline').value=h.get('candidate').value=String(i);
+  h.get('baseline').onchange();
+  assert.equal(h.get('rows').children.length,data.results.length,label);
+ }
+});
+test('the table, filters and sample inspector identify the same sparse variant',async()=>{
+ const h=harness(),data=structuredClone(report);
+ assert.equal(h.get('problem-filter').hidden,true);
+ const row=data.results[0];
+ data.results=[{...row,problem:'grid',ordering:'rcm'},{...row,problem:'grid',ordering:'natural'},
+               {...row,problem:'scrambled',ordering:'rcm'}];
+ const file={name:'sparse.json',size:1000,text:async()=>JSON.stringify(data)};
+ await h.get('candidate-file').onchange({target:{files:[file],value:'file'}});
+ h.get('baseline').value=h.get('candidate').value;
+ h.get('baseline').onchange();
+ assert.equal(h.get('problem-filter').hidden,false);
+ assert.equal(h.get('ordering-filter').hidden,false);
+ h.get('problem').value='scrambled';h.get('problem').onchange();
+ h.get('ordering').value='rcm';h.get('ordering').onchange();
+ const rows=h.get('rows').children;
+ assert.equal(rows.length,1);
+ const button=rows[0].children[0].children[0];
+ for(const label of [button.textContent,button.attributes['aria-label'],h.get('sample-title').textContent]){
+  assert.match(label,/scrambled.*rcm/);
+ }
+});
 test('file handler loads local JSON, invalid files preserve state, export creates numeric artifact',async()=>{
  const h=harness(),file={name:'candidate.json',size:1000,text:async()=>JSON.stringify(report)};
  await h.get('candidate-file').onchange({target:{files:[file],value:'file'}});

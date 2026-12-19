@@ -72,6 +72,19 @@ class ProvenanceGateTests(unittest.TestCase):
         validate_report(self.report, repo_root=self.root)
         self.assertEqual(check_reports(self.root), ([], []))
 
+    def test_selected_report_accepts_aliased_parent_but_not_symlinked_report(self):
+        alias = self.root / "alias"
+        alias.symlink_to(self.root / "benchmarks", target_is_directory=True)
+        self.assertEqual(check_reports(self.root, [alias / "reports/test"]), ([], []))
+        link = self.root / "report-link"
+        link.symlink_to(self.report, target_is_directory=True)
+        errors, _ = check_reports(self.root, [link])
+        self.assertIn("real directory", "\n".join(errors))
+        self.make_legacy()
+        errors, warnings = check_reports(self.root, [alias / "reports/test"])
+        self.assertEqual(errors, [])
+        self.assertEqual(len(warnings), 1)
+
     def test_default_gate_checks_embedded_comparison_measurements(self):
         self.data.update(schema_version=1, machine={}, methodology={}, implementations=[])
         self.write_results()

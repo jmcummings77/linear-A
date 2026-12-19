@@ -197,7 +197,19 @@ public sealed partial class CSRMatrix
                 {
                     return Result("breakdown");
                 }
+                if (!double.IsFinite(leastSquaresRhs[column + 1]) ||
+                    coefficients.Any(value => !double.IsFinite(value)))
+                {
+                    return Result("nonfinite");
+                }
+
+                // Even finite coefficients can overflow in V y. Reject this
+                // step before passing a nonfinite vector to the preconditioner.
                 var candidate = CombineBasis(basis, coefficients, column);
+                if (candidate.Any(value => !double.IsFinite(value)))
+                {
+                    return Result("nonfinite");
+                }
                 try
                 {
                     candidate = ApplyRightPreconditioner(candidate);
@@ -210,9 +222,7 @@ public sealed partial class CSRMatrix
                 {
                     candidate[row] += cycleStart[row];
                 }
-                if (coefficients.Any(value => !double.IsFinite(value)) ||
-                    candidate.Any(value => !double.IsFinite(value)) ||
-                    !double.IsFinite(leastSquaresRhs[column + 1]))
+                if (candidate.Any(value => !double.IsFinite(value)))
                 {
                     return Result("nonfinite");
                 }

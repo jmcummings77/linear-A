@@ -10,6 +10,12 @@ export function decompose(source: Matrix, tolerance=1e-12, maxSweeps=100): Singu
   scale=scale||1;
   const b=raw.map(x=>x/scale),v=new Float64Array(n*n);
   if(raw.some((x,i)=>x!==0&&b[i]===0))throw new RangeError('SVD scaling discards an entry');
+  if (b.some(x => x !== 0 && Math.abs(x) < 2 ** -1022)) {
+    // Re-read the original entries to recover small column directions.
+    // Raising the working exponents by 512 leaves room for hypot and rotations.
+    scale *= 2 ** -512;
+    for (let i = 0; i < b.length; i++) b[i] = raw[i] / scale;
+  }
   for(let j=0;j<n;j++)v[j*n+j]=1;
   const norm=(j:number)=>{let s=0;for(let i=0;i<m;i++)s=Math.hypot(s,b[i*n+j]);return s;};
   let converged=false;

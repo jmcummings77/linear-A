@@ -35,12 +35,28 @@ public static class MatrixSvd
                 scale = Math.Max(scale, Math.Abs(x));
             }
         if (scale == 0) scale = 1;
+        var hasSubnormal = false;
         for (var i = 0; i < m; i++)
             for (var j = 0; j < n; j++)
             {
                 b[i * n + j] = source[i, j] / scale;
                 if (source[i, j] != 0 && b[i * n + j] == 0) throw new ArithmeticException("SVD scaling discards an entry.");
+                hasSubnormal |= double.IsSubnormal(b[i * n + j]);
             }
+        if (hasSubnormal)
+        {
+            // Re-read the original entries to recover small column directions.
+            // Raising the working exponents by 512 makes subnormals normal
+            // and leaves ample headroom for hypot and Jacobi rotations.
+            scale = Math.ScaleB(scale, -512);
+            for (var i = 0; i < m; i++)
+            {
+                for (var j = 0; j < n; j++)
+                {
+                    b[i * n + j] = source[i, j] / scale;
+                }
+            }
+        }
         for (var j = 0; j < n; j++) v[j * n + j] = 1;
         double Norm(int j)
         {

@@ -18,6 +18,12 @@ public sealed partial class CSRMatrix
     public int[] RowOffsets => (int[])offsets.Clone();
     public int[] ColumnIndices => (int[])indices.Clone();
     public double[] Values => (double[])values.Clone();
+
+    // Solvers can traverse the owned storage without copying it for each right-hand side.
+    internal ReadOnlySpan<int> RowOffsetsSpan => offsets;
+    internal ReadOnlySpan<int> ColumnIndicesSpan => indices;
+    internal ReadOnlySpan<double> ValuesSpan => values;
+
     public CSRMatrix(int rows, int cols, int[] rowOffsets, int[] columnIndices, double[] entries)
     {
         ArgumentNullException.ThrowIfNull(rowOffsets); ArgumentNullException.ThrowIfNull(columnIndices); ArgumentNullException.ThrowIfNull(entries);

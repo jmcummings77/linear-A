@@ -11,6 +11,12 @@ function svd(a::Matrix64; tolerance=1e-12, max_sweeps=100)
     scaling==0 && (scaling=1.0)
     b=a.data ./ scaling; v=rowmajor(identitymatrix(n))
     any(i->a.data[i]!=0&&b[i]==0,eachindex(b)) && throw(ErrorException("SVD scaling discards an entry"))
+    if any(issubnormal, b)
+        # Re-read the original entries to recover small column directions.
+        # Raising the working exponents by 512 leaves room for hypot and rotations.
+        scaling = ldexp(scaling, -512)
+        b .= a.data ./ scaling
+    end
     norm(j)=foldl(hypot,(b[(i-1)*n+j] for i in 1:m);init=0.0)
     converged=false
     for sweep in 0:max_sweeps

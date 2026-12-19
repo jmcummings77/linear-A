@@ -55,7 +55,11 @@ export function sparseRun(args,CSRMatrix,Matrix,ILU0,SparseCholeskySymbolic,IC0,
    if(iters){if(!r.converged)throw new Error('benchmark CG did not converge: '+r.reason);return r.x;}
    return [['converged','iteration_limit','breakdown','nonfinite','stagnation'].indexOf(r.reason),r.iterations,r.residuals.length,...r.x,...r.residuals,...('estimatedResiduals' in r?[...r.estimatedResiduals,r.restarts.length,...r.restarts]:[]),...r.iterates.flat()];
   };
-  if(!iters){const values=compute();return {rows:1,cols:values.length,values};}
+  if(!iters){
+   const values=compute();
+   if(!values.every(Number.isFinite))throw new Error('nonfinite sparse result');
+   return {rows:1,cols:values.length,values};
+  }
   for(let i=0;i<3;i++)compute();let checksum=0;const start=process.hrtime.bigint();
   for(let i=0;i<iters;i++)for(const x of compute())checksum+=x;
   const elapsed_ns=Number(process.hrtime.bigint()-start);if(!Number.isFinite(checksum))throw new Error('nonfinite benchmark checksum');

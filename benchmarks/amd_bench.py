@@ -3,7 +3,9 @@
 import argparse,datetime,json,math,os,platform,random,re,statistics,time
 from pathlib import Path
 import run,sparse
+from reference import ensure
 from publication import PublicSanitizer
+from report_output import add_output_argument, prepare_output
 from report import json_for_html
 from report_design import apply_report_design
 from ordering_reference import rcm,permute
@@ -62,9 +64,21 @@ def render(data,destination,*,live_override=None, published=False):
     Path(destination).write_text(apply_report_design(html))
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--amd-library',help='Optional installed SuiteSparse AMD shared library');p.add_argument('--no-build',action='store_true');p.add_argument('--verify-only',action='store_true');p.add_argument('--require-all',action='store_true');p.add_argument('--languages',nargs='+',choices=run.NAMES,default=list(run.NAMES));p.add_argument('--sizes',nargs='+',type=int,default=[12]);p.add_argument('--samples',type=int,default=3);p.add_argument('--output',type=Path,default=HERE/'reports/amd');p.add_argument('--render-only',type=Path);args=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--amd-library',help='Optional installed SuiteSparse AMD shared library')
+    p.add_argument('--no-build',action='store_true')
+    p.add_argument('--verify-only',action='store_true')
+    p.add_argument('--require-all',action='store_true')
+    p.add_argument('--languages',nargs='+',choices=run.NAMES,default=list(run.NAMES))
+    p.add_argument('--sizes',nargs='+',type=int,default=[12])
+    p.add_argument('--samples',type=int,default=3)
+    add_output_argument(p)
+    p.add_argument('--render-only',type=Path)
+    args=p.parse_args()
     if args.render_only:render(json.loads(args.render_only.read_text()),args.render_only.with_name('index.html'));return 0
     if not 1<=args.samples<=100 or any(n<2 or n>32 for n in args.sizes):p.error('sizes must be 2–32 and samples 1–100')
+    if not args.verify_only:
+        args.output = prepare_output(p, args.output, 'amd')
     ref=None
     if args.amd_library and not args.verify_only:
         from suitesparse_amd import SuiteSparseAMD
@@ -89,12 +103,14 @@ def main():
                         checksum=0;start_ref=time.perf_counter_ns()
                         for __ in range(iterations):checksum+=sum(ref.order(a))
                         elapsed=time.perf_counter_ns()-start_ref
-                        assert checksum==sum(p)*iterations
+                        ensure(checksum == sum(p) * iterations, 'incorrect AMD checksum')
                         samples.append(dict(elapsed_ns=elapsed,iterations=iterations,checksum=checksum,ns_per_op=elapsed/iterations))
                     values=[t['ns_per_op'] for t in samples];median=statistics.median(values)
                     results.append(dict(implementation='suitesparse',operation='ordering',ordering='suitesparse',problem=problem,size=size,unknowns=a['rows'],nnz=len(a['values']),factor_nnz=len(ci),fill_count=sum(k>=0 for k in steps),logical_factor_bytes=16*len(ci)+8*(a['rows']+1),status='passed',iterations=iterations,samples=samples,median_ns=median,min_ns=min(values),max_ns=max(values),mad_ns=statistics.median(abs(t-median) for t in values)))
             implementations.append(dict(id='suitesparse',name='SuiteSparse AMD reference',status='passed',toolchain='AMD '+ref.version,detail='Installed reference library with default controls; not a library port. Ordering timing includes Python ctypes conversion, allocation, permutation validation and checksum. Fill computed by independent explicit elimination.'))
         data=dict(schema_version=1,created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),revision=run.require(['git','rev-parse','HEAD']).strip(),dirty=bool(run.require(['git','status','--porcelain']).strip()),source_sha256=run.fingerprint(),suite='sparse-amd-v1',seed=2026,total_seconds=time.perf_counter()-start,machine=dict(os=platform.system(),release=platform.release(),architecture=platform.machine(),logical_cpus=os.cpu_count()),implementations=implementations,results=results,profiles=[],methodology=dict(numeric_type='IEEE 754 binary64',matrix_layout='SPD five-point diffusion (conductivity 1–100), a seeded scrambled version, a binary tree and a seeded irregular graph. Tree/irregular systems are graph Laplacians plus identity. Size is the square root of the number of unknowns.',timing='In-process monotonic clock. Ordering measures permutation construction and checksum, without permuting the matrix. Natural order requires no ordering call. Symbolic includes analysis and packed pattern checksum. Factor includes numerical factorization with an existing plan, lower-factor export and checksum. Solve reuses an existing factor, including solution allocation and checksum. Total directly measures analysis, factorization, solve and, for RCM/AMD, ordering, matrix/RHS permutation and restoring original coordinates. Explicit cleanup is included; managed GC follows runtime policy. Parsing, process startup, compilation and initial CSR creation excluded.',warmup='Three warmups per process. Calibration targets 20 ms, capped at 10,000 repetitions.',sampling='Three serial samples by default with seeded randomized port order. Median and MAD. Independent dense Cholesky, relative reconstruction error and original-coordinate solution residual checked before timing.',storage='Logical lower-factor storage: 8-byte values plus 8-byte indices and row offsets. Excludes symbolic plan, source-pattern snapshot, temporary graph, permutation and runtime overhead. Actual native index widths and object layouts vary.',profiles='No profiles collected for this suite. The live animation shows actual symbolic elimination steps, not sampled execution time.',limitations='Educational row-oriented Cholesky with sparse row intersections; no supernodes, pivoting, shifts or BLAS. Exact numeric symmetry required. Nonfinite arithmetic and nonpositive computed pivots rejected. Positive pivots do not certify exact-real definiteness under arbitrary roundoff. RCM is a bandwidth heuristic; this AMD variant uses external-degree bounds and implicit cliques without supervariables, aggressive absorption, dense-node handling or tree postordering. Neither guarantees less fill or faster total time. SuiteSparse default AMD is a separate optional reference with different heuristics; permutations need not match and its ctypes timing is not a pure C-kernel comparison. Small workloads and three samples limit generalization.'))
-        data=PublicSanitizer().report(data);args.output.mkdir(parents=True,exist_ok=True);(args.output/'results.json').write_text(json.dumps(data,indent=2,allow_nan=False)+'\n');render(data,args.output/'index.html')
+        data=PublicSanitizer().report(data)
+        (args.output/'results.json').write_text(json.dumps(data,indent=2,allow_nan=False)+'\n')
+        render(data,args.output/'index.html')
     return int(not available or any(i['status']=='failed' or (args.require_all and i['status']=='unavailable') for i in implementations) or any(r['status']!='passed' for r in results))
 if __name__=='__main__':raise SystemExit(main())

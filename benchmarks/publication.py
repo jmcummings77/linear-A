@@ -247,7 +247,9 @@ class PublicSanitizer:
             model = machine.get("cpu_model")
             if isinstance(model, str) and re.fullmatch(r"[\w .+()@-]{1,200}", model) and "\n" not in model:
                 result["machine"]["cpu_model"] = self.text(model)
-        result["methodology"] = self._leaves(data.get("methodology"), ("numeric_type", "matrix_layout", "timing", "warmup", "sampling", "storage", "profiles", "limitations"))
+        result["methodology"] = self._leaves(data.get("methodology"), (
+            "numeric_type", "matrix_layout", "timing", "warmup", "sampling", "sample_unit",
+            "workload_version", "storage", "profiles", "limitations"))
         result["implementations"] = []
         for item in data.get("implementations", []):
             if not isinstance(item, dict):

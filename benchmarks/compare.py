@@ -7,6 +7,7 @@ import re
 import subprocess
 from publication import PublicSanitizer
 from report_design import apply_report_design
+from report_output import prepare_output
 ROOT=Path(__file__).resolve().parents[1]
 HERE=Path(__file__).resolve().parent/'comparison'
 
@@ -23,7 +24,15 @@ def select_public(data, *, published=False):
     report['machine']={k:report.get('machine',{}).get(k) for k in ('os','release','architecture','logical_cpus')}
     report['methodology']={k:report.get('methodology',{}).get(k,'') for k in ('numeric_type','matrix_layout','timing','warmup','sampling','sample_unit','workload_version')}
     report['implementations']=[{k:i.get(k) for k in ('id','name','status','toolchain','build_commands')} for i in report.get('implementations',[])]
-    report['results']=[{**{k:r.get(k) for k in ('implementation','operation','size','status')},'samples':[{k:s.get(k) for k in ('elapsed_ns','iterations','ns_per_op')} for s in r.get('samples',[])]} for r in report.get('results',[])]
+    # A sparse operation at one size can have several matrix families and
+    # permutations. Retain those identifiers only where they were recorded.
+    fields = ('implementation', 'operation', 'size', 'problem', 'ordering', 'status')
+    report['results'] = [
+        {**{key: row[key] for key in fields if key in row},
+         'samples': [{key: sample.get(key) for key in ('elapsed_ns', 'iterations', 'ns_per_op')}
+                     for sample in row.get('samples', [])]}
+        for row in report.get('results', [])
+    ]
     return report
 
 def git_snapshot(ref,path):
@@ -51,9 +60,13 @@ def main():
     parser.add_argument('--from-git',nargs=2,metavar=('BASE_REF','CANDIDATE_REF'))
     parser.add_argument('--path',default='benchmarks/reports/latest/results.json')
     parser.add_argument('--catalog',action='store_true')
-    parser.add_argument('--output',type=Path,default=HERE/'index.html')
+    parser.add_argument('--output', type=Path,
+                        help='HTML file (default: fresh .build/reports/ directory, or the public page with --catalog)')
     args=parser.parse_args();snapshots=[]
     if sum((bool(args.files),bool(args.from_git),args.catalog))!=1:parser.error('Choose files, --from-git, or --catalog')
+    catalog = HERE / 'index.html'
+    if not args.catalog and args.output and args.output.resolve() == catalog.resolve():
+        parser.error('Only --catalog can replace the published comparison page')
     if args.from_git:
         for ref in args.from_git:
             data,containing=git_snapshot(ref,args.path);snapshots.append(('Saved in '+containing[:12],data))
@@ -63,6 +76,8 @@ def main():
             data=json.loads(path.read_text())
             if args.catalog and not data.get('results'):continue
             snapshots.append(((path.parent.name+' / '+path.name) if args.catalog else 'Snapshot '+str(len(snapshots)+1),data))
+    if args.output is None:
+        args.output = catalog if args.catalog else prepare_output(parser, None, 'comparison') / 'index.html'
     render(snapshots,args.output,published=args.catalog)
     print('Rendered %d snapshots; no benchmarks executed'%len(snapshots))
 if __name__=='__main__':main()

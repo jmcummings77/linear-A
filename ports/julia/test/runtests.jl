@@ -190,6 +190,17 @@ end
 
 include("general_eigen.jl")
 
+@testset "SVD preserves small columns when scaling would round them to subnormals" begin
+    t = ldexp(1.25, -51)
+    a = Matrix64(3, 2, [ldexp(1.0, 1023), 0, 0, t, 0, t])
+    b = Matrix64(3, 1, [0, t, t])
+    factors = svd(a)
+    @test factors.values[2] / t ≈ sqrt(2) rtol=1e-14
+    @test hypot(factors.u[2,2], factors.u[3,2]) ≈ 1 rtol=1e-14
+    @test solve_minimum_norm(a, b; relative_cutoff=0)[2,1] ≈ 1 rtol=1e-14
+    @test solve_ridge(a, b, 2 * t * t)[2,1] ≈ 0.5 rtol=1e-14
+end
+
 @testset "Reusable solver snapshots" begin
     for factorize in (factor_lu, factor_cholesky, factor_qr)
         a, b = Matrix64(2,2,[4,1,1,3]), Matrix64(2,2,[6,5,7,4])

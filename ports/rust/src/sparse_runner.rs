@@ -397,6 +397,9 @@ pub fn run(args: &[String]) -> Result<()> {
     };
     if iterations == 0 {
         let values = compute()?;
+        if values.iter().any(|x| !x.is_finite()) {
+            return Err("nonfinite sparse result".into());
+        }
         println!(
             "{{\"rows\":1,\"cols\":{},\"values\":{:?}}}",
             values.len(),

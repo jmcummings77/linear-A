@@ -65,7 +65,9 @@ jobs:
           dotnet restore --locked-mode
           dotnet test --configuration Release --no-restore
       - name: Test F# library
-        run: dotnet fsi ports/fsharp/tests.fsx
+        run: |
+          dotnet restore ports/fsharp/Runner.fsproj --locked-mode
+          dotnet fsi ports/fsharp/tests.fsx
       - name: Test Rust library and runner
         run: cargo test --locked --manifest-path ports/rust/Cargo.toml
       - name: Test Go library and runner
@@ -82,7 +84,7 @@ jobs:
           python3 ports/wasm/build.py --output .build/wasm
           python3 ports/wasm/build.py --trace --output .build/wasm-trace
           node --test ports/wasm/*.test.mjs
-          python3 applications/build.py
+          python3 applications/build.py --output .build/applications/index.html
       - name: Test benchmark harness and profile parsers
         run: |
           python3 -m unittest discover -s tests/benchmark_harness -v
@@ -121,10 +123,16 @@ jobs:
       - name: Verify multiplication locality kernels with sanitizers
         run: python3 experiments/matmul-locality/run.py --verify-only --sanitize
       - name: Build and verify all eleven runners
-        run: python3 benchmarks/run.py --verify-only --require-all --output benchmarks/reports/verification
+        env:
+          JULIA: ${{ github.workspace }}/.github/scripts/julia-check
+        run: python3 benchmarks/run.py --verify-only --require-all --output .build/reports/verification
       - name: Verify CSR and conjugate gradient across all eleven ports
+        env:
+          JULIA: ${{ github.workspace }}/.github/scripts/julia-check
         run: python3 benchmarks/sparse.py --no-build --verify-only --require-all
       - name: Check generated numerical properties across all eleven ports
+        env:
+          JULIA: ${{ github.workspace }}/.github/scripts/julia-check
         run: python3 benchmarks/bugfinding.py --no-build --seeds 2
       - name: Upload generated-case diagnostics
         if: always()
@@ -135,9 +143,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Verify determinant algorithms on general and SPD inputs
-        run: python3 benchmarks/determinants.py --no-build --verify-only --require-all --output benchmarks/reports/determinant-verification
+        env:
+          JULIA: ${{ github.workspace }}/.github/scripts/julia-check
+        run: python3 benchmarks/determinants.py --no-build --verify-only --require-all --output .build/reports/determinant-verification
       - name: Test release metadata and archive boundaries
         run: python3 -m unittest discover -s tests/release -v
+      - name: Check that verification left the release checkout clean
+        run: |
+          changes=$(git status --porcelain --untracked-files=all)
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            exit 1
+          fi
       - name: Build packages and test isolated consumers
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then
@@ -156,13 +173,13 @@ jobs:
         run: dotnet format benchmarks/dotnet/Runner.csproj --verify-no-changes --no-restore
       - name: Collect optional quick performance report
         if: github.event_name == 'workflow_dispatch' && inputs.performance
-        run: python3 benchmarks/run.py --no-build --suite quick --profiles --require-all --output benchmarks/reports/quick
+        run: python3 benchmarks/run.py --no-build --suite quick --profiles --require-all --output .build/reports/quick
       - name: Upload verification and comparison reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: matrix-ports-${{ runner.arch }}
-          path: benchmarks/reports/
+          path: .build/reports/
           if-no-files-found: warn
           retention-days: 14
 

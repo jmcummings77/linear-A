@@ -1,9 +1,11 @@
 """Independent dense Cholesky and Boolean elimination references for small fixtures."""
 import math
-from sparse_reference import csr,dense_csr,multiply
+from reference import ensure
+from sparse_reference import csr, dense_csr, multiply, norm, checked_values, true_residual
 
 def analyze(a):
-    n=a['rows'];assert n==a['cols']
+    n = a['rows']
+    ensure(n == a['cols'], 'Cholesky needs a square matrix')
     edges=[[False]*n for _ in range(n)]
     steps=[[-1]*n for _ in range(n)]
     for i in range(n):
@@ -49,11 +51,12 @@ def fixtures():
     return cases
 
 def check_result(actual,case):
-    from sparse_reference import norm
-    v=actual['values'];a=case['a'];n=a['rows']
-    assert set(actual)=={'rows','cols','values'} and actual['rows']==1 and actual['cols']==len(v)
-    assert len(v)==len(case['expected']) and all(math.isfinite(x) for x in v)
-    assert all(abs(x-y)<=1e-10*max(abs(y),1e-300) for x,y in zip(v,case['expected']))
+    v = checked_values(actual)
+    a = case['a']
+    n = a['rows']
+    ensure(len(v) == len(case['expected']), 'incorrect Cholesky result length')
+    ensure(all(abs(x-y) <= 1e-10 * max(abs(y), 1e-300) for x, y in zip(v, case['expected'])),
+           'incorrect Cholesky result')
     if case['op']=='chol_factor':
         m=(len(v)-n-1)//2;rp=v[:n+1];ci=v[n+1:n+1+m];values=v[n+1+m:]
         l=[[0.]*n for _ in range(n)];d=[[0.]*n for _ in range(n)]
@@ -61,7 +64,7 @@ def check_result(actual,case):
             for p in range(int(rp[i]),int(rp[i+1])):l[i][int(ci[p])]=values[p]
             for p in range(a['offsets'][i],a['offsets'][i+1]):d[i][a['indices'][p]]=a['values'][p]
         error=norm([sum(l[i][k]*l[j][k] for k in range(n))-d[i][j] for i in range(n) for j in range(n)])
-        assert error<=1e-11*max(norm(a['values']),1e-300)
+        ensure(error <= 1e-11 * max(norm(a['values']), 1e-300), 'incorrect Cholesky factor')
     elif case['op']!='chol_symbolic':
-        assert norm([b-y for b,y in zip(case['b'],multiply(a,v))])<=1e-11*max(norm(case['b']),1e-300)
+        ensure(true_residual(case, v) <= 1e-11 * max(norm(case['b']), 1e-300), 'incorrect Cholesky solve')
     return {}

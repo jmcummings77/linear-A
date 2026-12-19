@@ -6,9 +6,14 @@
 Compare saved runs without executing benchmarks or checking out old code. Select
 baseline/candidate snapshots, or load two local `results.json` files in the
 browser. Filter by implementation, operation and size, inspect individual sample
-times, swap the direction, and download a numeric comparison JSON.
+times, swap the direction, and download a numeric comparison JSON. Sparse
+workloads also offer filters for problem and ordering where recorded.
 
 ## Files and Git revisions
+
+File and Git comparisons without `--output` create a separate page in a fresh
+directory under `.build/reports/`. Use `--catalog` to regenerate the tracked
+comparison page from the saved reports.
 
 ```sh
 # Generate a standalone comparison from two saved runs.
@@ -45,8 +50,10 @@ Git-ref comparisons remain available for local exports.
 
 ## Matching and interpretation
 
-Rows join on exact implementation ID, operation, and matrix size. Missing or
-failed rows remain visible and never receive invented zero timings. Each side's
+Rows join on exact implementation ID, operation, matrix size, problem, and
+ordering. For example, natural and RCM ordering on the same grid have separate
+rows. An omitted problem or ordering matches only another omitted value. Choose
+“All, including missing/failed” to see unmatched rows without ratios. Each side's
 median, median absolute deviation (MAD), min and max are recomputed from saved
 `ns_per_op` samples. The loader checks positive finite timings, positive integer
 iteration counts, consistency with elapsed time / iterations, duplicate row
@@ -84,8 +91,8 @@ The Python renderer reuses public-report sanitization and an explicit field list
 no runner paths, environment dictionaries, raw profiles or failure diagnostics
 are embedded. Labels for arbitrary file inputs are generic. Browser-loaded files
 stay local and are never uploaded; their metadata is displayed as text, not HTML.
-A downloaded comparison includes numerical samples, validated revision/source
-hashes and fixed diagnostic messages. It omits arbitrary toolchain strings,
+A downloaded comparison includes numerical samples, validated workload IDs,
+revision/source hashes and fixed diagnostic messages. It omits arbitrary toolchain strings,
 command metadata and other imported free text. It is a comparison artifact, not
 a lossless export of the original reports. Original inputs are never changed.
 

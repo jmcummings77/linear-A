@@ -1,5 +1,6 @@
 """Shared CSR and CG fixtures, independent residual checks, and diffusion inputs."""
 import math
+from reference import ensure, finite_number
 
 
 def csr(rows,cols,rp,ci,values):return dict(rows=rows,cols=cols,offsets=rp,indices=ci,values=values)
@@ -35,6 +36,7 @@ def fixtures():
     add('negative curvature',dense_csr([[-1,0],[0,1]]),[1,0],reason='breakdown')
     add('singular incompatible',dense_csr([[1,0],[0,0]]),[0,1],reason='breakdown')
     add('nonfinite arithmetic',dense_csr([[1]]),[1e200],reason='nonfinite')
+    add('nonfinite update without frames', dense_csr([[1e-308]]), [2], reason='nonfinite', expected=[0], capture=0)
     add('underflow breakdown',dense_csr([[1]]),[1e-200],reason='breakdown')
     for name,mat,b in [('nonsymmetric',dense_csr([[1,1],[0,1]]),[1,2]),('rectangular CG',csr(1,2,[0,1],[0],[1]),[1])]:add(name,mat,b,invalid=True)
     add('Jacobi missing diagonal',dense_csr([[0,1],[1,1]]),[1,2],jacobi=1,invalid=True)
@@ -63,27 +65,103 @@ def protocol(case,iterations=0):
     if case['op']=='gmres':args.append(str(o.get('restart',30)))
     return args,' '.join(str(x) for x in data)
 
-def check_result(actual,case):
-    assert set(actual)=={'rows','cols','values'} and actual['rows']==1
-    v=actual['values'];assert actual['cols']==len(v) and all(isinstance(x,(float,int)) and math.isfinite(x) for x in v)
-    if case['op']!='cg':
-        assert len(v)==len(case['expected'])
-        assert all(abs(x-y)<=1e-12*max(1,abs(y)) for x,y in zip(v,case['expected']));return
-    n=case['a']['rows'];reason,iterations,length=v[:3]
-    assert all(int(x)==x for x in [reason,iterations,length]);reason,iterations,length=map(int,[reason,iterations,length])
-    assert ['converged','iteration_limit','breakdown','nonfinite'][reason]==case['reason']
-    assert length==iterations+1 and 0<=iterations<=case['options']['limit']
-    x=v[3:3+n];history=v[3+n:3+n+length];flat=v[3+n+length:]
-    assert len(x)==n and len(history)==length
-    assert len(flat)==(n*length if case['options']['capture'] else 0)
-    if case['expected'] is not None:assert len(x)==len(case['expected']) and all(abs(a-b)<1e-7*max(1,abs(b)) for a,b in zip(x,case['expected']))
-    threshold=max(case['options']['atol'],case['options']['rtol']*norm(case['b']))
-    if reason==0:assert norm([b-y for b,y in zip(case['b'],multiply(case['a'],x))])<=threshold*(1+1e-6)+1e-14
-    if case['options']['capture']:
-        for k in range(length):
-            frame=flat[k*n:(k+1)*n];res=norm([b-y for b,y in zip(case['b'],multiply(case['a'],frame))])
-            assert abs(history[k]-res)<=1e-11*max(res,history[0],1e-300),'incorrect true residual history'
-        assert flat[-n:]==x if n else not flat
+def protocol_fixtures():
+    """CLI-only cases. The library may return infinity, but JSON cannot encode it."""
+    identity = dense_csr([[1, 0], [0, 1]])
+    return [dict(name=op.upper() + ' unrepresentable initial norm', op=op, a=identity,
+                 b=[1.7e308, 1.7e308], invalid=True, options=dict(limit=4, restart=2))
+            for op in ('cg', 'gmres')]
+
+
+def checked_values(actual):
+    ensure(isinstance(actual, dict) and set(actual) == {'rows', 'cols', 'values'},
+           'expected a packed sparse result')
+    values = actual['values']
+    ensure(isinstance(values, list) and type(actual['rows']) is int and actual['rows'] == 1
+           and type(actual['cols']) is int and actual['cols'] == len(values), 'invalid packed shape')
+    ensure(all(map(finite_number, values)), 'expected finite numeric values')
+    return values
+
+
+def unpack_solver(actual, n, capture, *, gmres=False):
+    """Check the packed layout before using reported counts as offsets or loop bounds."""
+    values = checked_values(actual)
+    ensure(len(values) >= 3 and all(int(v) == v for v in values[:3]), 'invalid solver header')
+    reason, iterations, length = map(int, values[:3])
+    ensure(0 <= iterations <= 100000 and length == iterations + 1, 'invalid history length')
+    cursor = 3 + n
+    x = values[3:cursor]
+    history = values[cursor:cursor+length]
+    cursor += length
+    ensure(len(x) == n and len(history) == length, 'truncated solution or residual history')
+    ensure(all(v >= 0 for v in history), 'negative residual norm')
+    result = dict(reason=reason, iterations=iterations, x=x, residuals=history)
+    if gmres:
+        estimates = values[cursor:cursor+length]
+        cursor += length
+        ensure(cursor < len(values) and all(v >= 0 for v in estimates), 'invalid estimated residual history')
+        count = values[cursor]
+        ensure(int(count) == count and 0 <= count <= iterations, 'invalid restart count')
+        cursor += 1
+        result.update(estimated_residuals=estimates, restarts=values[cursor:cursor+int(count)])
+        cursor += int(count)
+    ensure(len(values) - cursor == (n * length if capture else 0), 'incorrect packed solver length')
+    result['iterates'] = ([values[cursor+k*n:cursor+(k+1)*n] for k in range(length)]
+                          if capture else [])
+    return result
+
+
+def true_residual(case, x):
+    return norm([b - y for b, y in zip(case['b'], multiply(case['a'], x))])
+
+
+def check_solver(result, case):
+    """Validate observable solver state even when the caller omitted frame capture."""
+    options = case['options']
+    gmres = case['op'] == 'gmres'
+    reasons = ('converged', 'iteration_limit', 'breakdown', 'nonfinite')
+    if gmres:
+        reasons += ('stagnation',)
+    reason, iterations = result['reason'], result['iterations']
+    ensure(0 <= reason < len(reasons) and reasons[reason] == case['reason'], 'incorrect stop reason')
+    ensure(iterations <= options['limit'], 'iteration limit exceeded')
+    x, history, frames = result['x'], result['residuals'], result['iterates']
+    if iterations == 0:
+        ensure(not any(x), 'nonzero solution without an accepted update')
+    initial = norm(case['b'])
+    ensure(math.isfinite(initial), 'unrepresentable initial residual')
+
+    def check_norm(reported, computed):
+        ensure(math.isfinite(computed) and abs(reported - computed) <= 1e-11 * max(computed, initial, 1e-300),
+               'incorrect true residual history')
+
+    check_norm(history[0], initial)
+    final = true_residual(case, x)
+    check_norm(history[-1], final)
+    if frames:
+        ensure(not any(frames[0]), 'nonzero initial frame')
+        ensure(frames[-1] == x, 'final frame differs from solution')
+        for k in range(1, iterations):
+            check_norm(history[k], true_residual(case, frames[k]))
+    if reason == 0:
+        threshold = max(options['atol'], options['rtol'] * initial)
+        ensure(final <= threshold * (1 + 1e-6) + 1e-300, 'false convergence')
+    expected = case['expected']
+    if expected is not None:
+        floor = 1e-200 if gmres else 1
+        ensure(len(x) == len(expected) and all(abs(a-b) <= 1e-7 * max(abs(b), floor)
+                                              for a, b in zip(x, expected)), 'incorrect solution')
+
+
+def check_result(actual, case):
+    if case['op'] == 'cg':
+        result = unpack_solver(actual, case['a']['rows'], case['options']['capture'])
+        check_solver(result, case)
+        return
+    values, expected = checked_values(actual), case['expected']
+    ensure(len(values) == len(expected) and all(abs(x-y) <= 1e-12 * max(1, abs(y))
+                                                for x, y in zip(values, expected)),
+           'incorrect sparse result')
 
 
 def diffusion(size,contrast=0):

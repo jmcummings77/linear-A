@@ -35,7 +35,20 @@ static int la_svd(size_t m,size_t n,const double *input,double tolerance,size_t 
     int status=0,converged=0;double scale=0;
     for(size_t i=0;i<m*n;i++){if(!isfinite(input[i])){status=3;goto done;}scale=fmax(scale,fabs(input[i]));}
     if(!scale)scale=1;
-    for(size_t i=0;i<m*n;i++){b[i]=input[i]/scale;if(input[i]&&!b[i]){status=3;goto done;}}
+    {
+        int subnormal = 0;
+        for (size_t i = 0; i < m*n; i++) {
+            b[i] = input[i] / scale;
+            if (input[i] && !b[i]) { status = 3; goto done; }
+            if (b[i] && fabs(b[i]) < DBL_MIN) subnormal = 1;
+        }
+        if (subnormal) {
+            /* Recompute from the input, not the rounded subnormals. A peak
+             * of 2^512 leaves ample headroom for rotations and hypot. */
+            scale = ldexp(scale, -512);
+            for (size_t i = 0; i < m*n; i++) b[i] = input[i] / scale;
+        }
+    }
     for(size_t j=0;j<n;j++)v[j*n+j]=1;
     for(size_t sweep=0;sweep<=sweeps;sweep++){
         int changed=0;

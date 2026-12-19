@@ -52,6 +52,14 @@ impl Matrix {
                 return Err(fail("SVD scaling discards an entry"));
             }
         }
+        if b.iter().any(|x| x.is_subnormal()) {
+            // Recover precision from the original entries. A peak of 2^512
+            // leaves ample headroom for rotations and hypot.
+            scale *= 2.0_f64.powi(-512);
+            for (x, original) in b.iter_mut().zip(&self.values) {
+                *x = original / scale;
+            }
+        }
         let mut v = Matrix::identity(n)?.values;
         let norm = |b: &[f64], j: usize| {
             let mut s: f64 = 0.;

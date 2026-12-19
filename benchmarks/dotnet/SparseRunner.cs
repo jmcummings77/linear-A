@@ -14,8 +14,8 @@ internal static class SparseRunner
         if (tokens.Length != checked(rows + 1 + 2 * nnz + count)) throw new ArgumentException("Incorrect sparse input count.");
         var offset = 0; int[] Indices(int n) => Enumerable.Range(0, n).Select(_ => int.Parse(tokens[offset++], CultureInfo.InvariantCulture)).ToArray(); double[] Values(int n) => Enumerable.Range(0, n).Select(_ => double.Parse(tokens[offset++], CultureInfo.InvariantCulture)).ToArray();
         var rp = Indices(rows + 1); var ci = Indices(nnz); var v = Values(nnz); var b = Values(count); var a = new CSRMatrix(rows, cols, rp, ci, v);
-        GeometricMultigrid NewMG() { var w=(int)Math.Sqrt(rows); if(rows!=cols || w*w!=rows) throw new ArgumentException("Multigrid requires a square grid."); return new GeometricMultigrid(w); }
-        var mg=op is "mg_apply" or "mg_matrix" || (op=="cg" && jacobi==4) ? NewMG() : null;
+        GeometricMultigrid NewMG() { var w = (int)Math.Sqrt(rows); if (rows != cols || w * w != rows) throw new ArgumentException("Multigrid requires a square grid."); return new GeometricMultigrid(w); }
+        var mg = op is "mg_apply" or "mg_matrix" || (op == "cg" && jacobi == 4) ? NewMG() : null;
         var factor = op == "ilu_apply" || (op == "gmres" && jacobi == 2) ? new ILU0(a) : null;
         var ic = op == "ic0_apply" || (op == "cg" && jacobi == 2) ? new IC0(a) : null;
         var plan = op is "chol_factor" or "chol_solve" ? new SparseCholeskySymbolic(a) : null;
@@ -24,9 +24,9 @@ internal static class SparseRunner
         if (op == "dense") { dense = new Matrix<double>(rows, cols); for (var i = 0; i < rows; i++) for (var p = rp[i]; p < rp[i + 1]; p++) dense[i, ci[p]] = v[p]; right = new Matrix<double>(cols, 1); for (var i = 0; i < cols; i++) right[i, 0] = b[i]; }
         double[] Compute()
         {
-            if(op=="mg_setup") { var m=NewMG(); return new double[]{m.Size,m.Levels}; }
-            if(op=="mg_matrix") { var m=mg!.Matrix; return m.RowOffsets.Concat(m.ColumnIndices).Select(x=>(double)x).Concat(m.Values).ToArray(); }
-            if(op=="mg_apply") return mg!.Apply(b);
+            if (op == "mg_setup") { var m = NewMG(); return new double[] { m.Size, m.Levels }; }
+            if (op == "mg_matrix") { var m = mg!.Matrix; return m.RowOffsets.Concat(m.ColumnIndices).Select(x => (double)x).Concat(m.Values).ToArray(); }
+            if (op == "mg_apply") return mg!.Apply(b);
             if (op == "ic0_factor") { var l = new IC0(a).Lower; return l.RowOffsets.Concat(l.ColumnIndices).Select(x => (double)x).Concat(l.Values).ToArray(); }
             if (op == "ic0_apply") return ic!.Apply(b);
             if (op == "chol_symbolic") { var s = new SparseCholeskySymbolic(a); return s.RowOffsets.Concat(s.ColumnIndices).Concat(s.FillSteps).Select(x => (double)x).ToArray(); }

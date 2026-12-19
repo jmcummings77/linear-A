@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build a portable numerical playground from a sanitized, verified WASM bundle."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -21,6 +22,10 @@ def render(bundle,destination=None):
     destination.write_text(apply_report_design(html))
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, default=ROOT / 'applications/index.html',
+                        help='HTML destination (default: applications/index.html)')
+    args = parser.parse_args()
     implementation=build_one('wasm',no_build=True)
     if not verify(implementation):raise RuntimeError('WebAssembly shared checks failed')
     bundle=live_bundle({'implementations':[implementation]})
@@ -30,6 +35,6 @@ def main():
     bundle['math_source']=(ROOT/'applications/math.mjs').read_text()
     bundle['worker_source']=(ROOT/'applications/worker.mjs').read_text()
     bundle['sha256']=hashlib.sha256(json.dumps(bundle,sort_keys=True).encode()).hexdigest()
-    render(bundle)
-    print('Generated applications/index.html after %d shared WASM checks'%len(implementation['checks']))
+    render(bundle, args.output)
+    print('Generated %s after %d shared WASM checks' % (args.output, len(implementation['checks'])))
 if __name__=='__main__':main()

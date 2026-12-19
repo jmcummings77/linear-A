@@ -3,6 +3,17 @@ import unittest
 from matrix import Matrix
 
 class SvdTests(unittest.TestCase):
+    def test_mixed_scale_preserves_singular_vectors_and_solves(self):
+        for t in (2.0**-51, 1.25 * 2.0**-51):
+            with self.subTest(t=t):
+                a = Matrix(3, 2, [2.0**1023, 0, 0, t, 0, t])
+                b = Matrix(3, 1, [0, t, t])
+                factors = a.svd()
+                self.assertAlmostEqual(math.hypot(*factors.u.values[1::2]), 1.0)
+                self.assertAlmostEqual(factors.values[1] / t, math.sqrt(2))
+                self.assertAlmostEqual(a.solve_ridge(b, 2*t*t)[1, 0], 0.5)
+                self.assertAlmostEqual(a.solve_minimum_norm(b, relative_cutoff=0)[1, 0], 1.0)
+
     def test_options_nonconvergence_and_nonfinite(self):
         a=Matrix(3,3,[1,2,3,4,5,7,6,8,9])
         for tolerance,sweeps in [(0,100),(math.nan,100),(1,100),(1e-12,0),(1e-12,10001),(1e-12,True)]:

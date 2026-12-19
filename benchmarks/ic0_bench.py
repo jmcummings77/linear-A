@@ -9,6 +9,7 @@ from amd_reference import amd
 from ic0_reference import factor,apply,fixtures
 from cholesky_reference import analyze
 from publication import PublicSanitizer
+from report_output import add_output_argument, prepare_output
 from report import json_for_html
 from report_design import apply_report_design
 HERE=Path(__file__).resolve().parent
@@ -35,9 +36,17 @@ def render(data,destination,*,live_override=None, published=False):
  Path(destination).write_text(apply_report_design(html))
 
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--no-build',action='store_true');p.add_argument('--languages',nargs='+',choices=run.NAMES,default=list(run.NAMES));p.add_argument('--sizes',nargs='+',type=int,default=[8]);p.add_argument('--samples',type=int,default=3);p.add_argument('--output',type=Path,default=HERE/'reports/ic0');p.add_argument('--render-only',type=Path);args=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__)
+ p.add_argument('--no-build',action='store_true')
+ p.add_argument('--languages',nargs='+',choices=run.NAMES,default=list(run.NAMES))
+ p.add_argument('--sizes',nargs='+',type=int,default=[8])
+ p.add_argument('--samples',type=int,default=3)
+ add_output_argument(p)
+ p.add_argument('--render-only',type=Path)
+ args=p.parse_args()
  if args.render_only:render(json.loads(args.render_only.read_text()),args.render_only.with_name('index.html'));return 0
  if not 1<=args.samples<=100 or any(n<2 or n>16 for n in args.sizes):p.error('sizes must be 2–16, samples 1–100')
+ args.output = prepare_output(p, args.output, 'ic0')
  implementations=[];start=time.perf_counter()
  for name in args.languages:
   impl=dict(id=name,name=run.LABELS[name])
@@ -48,7 +57,9 @@ def main():
  # Reuse the serial sampler, restricted to one explicitly described problem family.
  results=benchmark(available,args.sizes,args.samples)
  data=dict(schema_version=1,created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),revision=run.require(['git','rev-parse','HEAD']).strip(),dirty=bool(run.require(['git','status','--porcelain']).strip()),source_sha256=run.fingerprint(),suite='sparse-ic0-v1',seed=2026,total_seconds=time.perf_counter()-start,machine=dict(os=platform.system(),release=platform.release(),architecture=platform.machine(),logical_cpus=os.cpu_count()),implementations=implementations,results=results,profiles=[],methodology=dict(numeric_type='IEEE 754 binary64',matrix_layout='SPD five-point diffusion with conductivity 1–100. Same system under natural, RCM and AMD permutations. Size is grid width; unknowns = size squared.',timing='Serial in-process timings. IC0 setup includes factor construction, lower export and checksum. IC0 apply reuses a factor. Prepared CG and Cholesky solves reuse factors across repeated calls with the same RHS. IC0 total constructs a fresh factor and solves; Cholesky total analyzes, factors and solves. Totals are directly measured on already-permuted systems; ordering and permutation costs are excluded from every row. Plain/Jacobi CG include their own validation and diagonal preparation. Parsing, process startup, compilation and initial CSR creation excluded. Explicit disposal included; managed GC follows runtime policy.',warmup='Three warmups per process; calibration targets 20 ms, capped at 10,000 calls.',sampling='Three serial samples by default; seeded randomized language order. Median and MAD. Each result is validated before timing, including true residuals for CG.',storage='Logical factor bytes: 8-byte values and indices plus 8-byte row offsets. Excludes source matrix, transient symbolic plan, solver workspace, permutation and runtime overhead. Plain/Jacobi factor storage is reported as zero; Jacobi still uses a diagonal vector.',profiles='No sampled profiles in this suite. Live frames show accepted algorithm iterates, not stack frames or wall-clock time.',limitations='Educational unshifted IC(0), with no pivoting or fill beyond the original symmetric stored pattern. Nonpositive or nonfinite pivots fail explicitly, even for some SPD inputs. CG requires SPD input; positive IC0 pivots alone do not certify it. Ordering affects both approximation quality and convergence. One small workload and three samples do not predict general performance. Live timings are separate single observations.'))
- data=PublicSanitizer().report(data);args.output.mkdir(parents=True,exist_ok=True);(args.output/'results.json').write_text(json.dumps(data,indent=2,allow_nan=False)+'\n');render(data,args.output/'index.html')
+ data=PublicSanitizer().report(data)
+ (args.output/'results.json').write_text(json.dumps(data,indent=2,allow_nan=False)+'\n')
+ render(data,args.output/'index.html')
  return int(len(available)!=len(implementations) or any(r['status']!='passed' for r in results))
 
 def benchmark(implementations,sizes,samples,case_factory=None):

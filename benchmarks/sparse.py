@@ -15,24 +15,19 @@ import time
 
 import run
 from publication import PublicSanitizer
+from report_output import add_output_argument, prepare_output
 from report import json_for_html
 from report_design import apply_report_design
-from sparse_reference import fixtures as csr_fixtures, protocol, check_result as check_csr, diffusion, multiply
-from gmres_reference import fixtures as gmres_fixtures, check_result as check_gmres
-from ilu_reference import fixtures as ilu_fixtures
-from cholesky_reference import fixtures as cholesky_fixtures
-from amd_reference import fixtures as amd_fixtures
-from ic0_reference import fixtures as ic0_fixtures
-from multigrid_reference import fixtures as multigrid_fixtures
-from ordering_reference import fixtures as ordering_fixtures, check_solve as check_ordering_solve
+from fixture_registry import sparse_fixtures as fixtures
+from reference import ensure, finite_number
+from sparse_reference import protocol, check_result as check_csr, diffusion, multiply
+from gmres_reference import check_result as check_gmres
+from ordering_reference import check_solve as check_ordering_solve
 from wasm_publication import sanitize_live_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
 
-
-def fixtures():
-    return csr_fixtures()+gmres_fixtures()+ilu_fixtures()+ordering_fixtures()+cholesky_fixtures()+amd_fixtures()+ic0_fixtures()+multigrid_fixtures()
 
 def check_result(actual,case):
     if case["op"].startswith("chol_"):
@@ -48,9 +43,11 @@ def verify(implementation, cases=None):
             args, data = protocol(case)
             result = run.execute(implementation['runner'] + args, stdin=data, env=implementation['env'], timeout=90)
             if case['invalid']:
-                assert result.returncode and result.stderr and not result.stdout, 'invalid input accepted'
+                ensure(result.returncode != 0, 'expected runner failure')
+                ensure(result.stderr.strip(), 'missing diagnostic on stderr')
+                ensure(not result.stdout, 'runner wrote to stdout on failure')
             else:
-                assert result.returncode == 0, result.stderr
+                ensure(result.returncode == 0, result.stderr.strip() or 'runner failed')
                 check_result(json.loads(result.stdout), case)
             checks.append(dict(name=case['name'], passed=True))
         except Exception as error:
@@ -66,9 +63,13 @@ def measure(implementation, case, iterations):
         raise ValueError(result.stderr)
     sample = json.loads(result.stdout)
     expected = sum(case['expected']) * iterations
-    if sample['iterations'] != iterations or not math.isfinite(sample['elapsed_ns']) or sample['elapsed_ns'] <= 0:
+    if not isinstance(sample, dict) or set(sample) != {'elapsed_ns', 'iterations', 'checksum'}:
+        raise ValueError('invalid sparse timing response')
+    if (type(sample['iterations']) is not int or sample['iterations'] != iterations
+            or not finite_number(sample['elapsed_ns']) or sample['elapsed_ns'] <= 0):
         raise ValueError('invalid timer result')
-    if not math.isfinite(sample['checksum']) or abs(sample['checksum'] - expected) > 1e-6 * max(1, abs(expected)):
+    if (not finite_number(sample['checksum']) or not math.isfinite(expected)
+            or abs(sample['checksum'] - expected) > 1e-6 * max(1, abs(expected))):
         raise ValueError('incorrect timed checksum')
     sample['ns_per_op'] = sample['elapsed_ns'] / iterations
     return sample
@@ -152,7 +153,7 @@ def live_bundle(data, extra_sources=None):
         sources, binary = sanitize_live_sources(sources, (ROOT / '.build/wasm/matrix.wasm').read_bytes(), sanitizer)
         digest = hashlib.sha256(binary)
         for key, value in sorted(sources.items()): digest.update((key + value).encode())
-        cases = fixtures()
+        cases = fixtures(browser=True)
         digest.update(json.dumps(cases, sort_keys=True, allow_nan=False).encode())
         live = dict(available=True, capabilities=["gmres","ilu0","rhs_cache","rcm","cholesky","amd","ic0","multigrid"], **sources, fixtures=cases, wasm_base64=base64.b64encode(binary).decode(), sha256=digest.hexdigest())
     return live
@@ -193,16 +194,18 @@ def main():
     parser.add_argument('--workload', choices=['diffusion', 'prism'], default='diffusion', help='diffusion grids (default), or shifted classical prism graph Laplacians')
     parser.add_argument('--sizes', nargs='+', type=int, default=[8, 16, 24], help='grid widths for diffusion; vertices per cycle for prisms (2*size total vertices)')
     parser.add_argument('--samples', type=int, default=3)
-    parser.add_argument('--output', type=Path, help='output directory (default: reports/sparse for diffusion, reports/sparse-prism for prisms)')
+    add_output_argument(parser)
     parser.add_argument('--render-only', type=Path)
     args = parser.parse_args()
     if args.render_only:
         render(json.loads(args.render_only.read_text()), args.render_only.with_name('index.html'))
         return 0
-    args.output = args.output or HERE / ('reports/sparse' if args.workload == 'diffusion' else 'reports/sparse-prism')
     lower, upper = (2, 64) if args.workload == 'diffusion' else (3, 2048)
     if not 1 <= args.samples <= 100 or any(s < lower or s > upper for s in args.sizes):
         parser.error('samples must be 1–100; %s sizes %d–%d' % (args.workload, lower, upper))
+    if not args.verify_only:
+        suite = 'sparse' if args.workload == 'diffusion' else 'sparse-prism'
+        args.output = prepare_output(parser, args.output, suite)
     started = time.perf_counter()
     implementations = []
     for name in args.languages:
@@ -237,7 +240,6 @@ def main():
                         limitations='Small single-threaded workloads compare these implementations, not languages in isolation. JIT, GC, compiler, scheduling and copying costs differ. Logical storage uses float64 values and 64-bit indices; excludes objects, allocator overhead, vectors and solver workspace; it is not measured process memory. CG starts at zero, rtol=1e-10, atol=0, limit=2000; true residual recomputed each step (two sparse products). Both CG variants solve the same system; iteration counts may differ. No claim of monotone residuals.' + workload_limits),
                     implementations=implementations, results=results, profiles=[])
         data = PublicSanitizer().report(data)
-        args.output.mkdir(parents=True, exist_ok=True)
         (args.output / 'results.json').write_text(json.dumps(data, indent=2, allow_nan=False)+'\n')
         render(data, args.output / 'index.html')
     return int(failed)

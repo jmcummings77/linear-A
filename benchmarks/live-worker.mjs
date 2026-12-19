@@ -21,6 +21,8 @@ function operation(name, a, b, scalar = 1.25) {
     case "add": return a.add(b);
     case "subtract": return a.subtract(b);
     case "multiply": return a.multiply(b);
+    case "svd": return a.svd();
+    case "svd_one_sweep": return a.svd(1e-12, 1);
     case "pseudoinverse": return a.pseudoinverse(scalar);
     case "solve_ridge": return a.solveRidge(b,scalar);
     case "solve_minimum_norm": return a.solveMinimumNorm(b);
@@ -70,6 +72,50 @@ function assertResult(actual, expected) {
       if (!close(value, wanted)) throw new Error("scalar differs from the independent fixture");
     } else {
       throw new Error("unsupported expected result field");
+    }
+  }
+}
+
+/** Check the economy factors without fixing signs or bases for repeated values. */
+function assertSvdResult(result, input, spectrum) {
+  const m = input.rows, n = input.cols, k = Math.min(m, n), tolerance = 2e-9;
+  const { u, values, vt } = result;
+  if (u.rows !== m || u.cols !== k || vt.rows !== k || vt.cols !== n ||
+      !(values instanceof Float64Array || Array.isArray(values)) || values.length !== k) {
+    throw new Error("invalid economy SVD dimensions");
+  }
+  const left = u.toArray(), right = vt.toArray();
+  if (left.length !== m*k || right.length !== k*n || !left.every(finite) || !right.every(finite))
+    throw new Error("invalid singular vector data");
+  if (!values.every((s, i) => finite(s) && s >= 0 && (!i || s <= values[i-1])))
+    throw new Error("singular values must be finite, nonnegative and descending");
+
+  // Test columns of U and rows of Vᵀ, including the null-space directions.
+  for (let p = 0; p < k; p++) for (let q = 0; q <= p; q++) {
+    let uDot = 0, vDot = 0;
+    for (let i = 0; i < m; i++) uDot += left[i*k+p] * left[i*k+q];
+    for (let j = 0; j < n; j++) vDot += right[p*n+j] * right[q*n+j];
+    const target = p === q ? 1 : 0;
+    if (!(Math.abs(uDot-target) < tolerance && Math.abs(vDot-target) < tolerance))
+      throw new Error("singular vectors are not orthonormal");
+  }
+  const scale = input.values.reduce((max, x) => Math.max(max, Math.abs(x)), 0) || 1;
+  let residual = 0;
+  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) {
+    let entry = 0;
+    for (let p = 0; p < k; p++) entry += left[i*k+p] * (values[p]/scale) * right[p*n+j];
+    residual = Math.hypot(residual, entry - input.values[i*n+j]/scale);
+  }
+  if (!(residual < tolerance * Math.max(1, Math.sqrt(m*n)))) throw new Error("SVD reconstruction residual exceeds tolerance");
+
+  // A tiny singular value can vanish without affecting the global residual.
+  if (spectrum != null) {
+    if (!Array.isArray(spectrum) || spectrum.length !== k || !spectrum.every(s => finite(s) && s >= 0))
+      throw new Error("invalid reference singular values");
+    const zeroTolerance = 2e-12 * spectrum.reduce((max, s) => Math.max(max, s), 1e-300);
+    for (let i = 0; i < k; i++) {
+      const matches = spectrum[i] === 0 ? values[i] <= zeroTolerance : Math.abs(values[i]/spectrum[i] - 1) < tolerance;
+      if (!matches) throw new Error("singular value differs from the independent spectrum");
     }
   }
 }
@@ -214,7 +260,7 @@ function vectorWorkload(op, seed) {
     expected:rotationReference(dimensions===2?[0,0,1]:[1,2,3],.5,dimensions)};
 }
 
-/** Run the independently generated arithmetic and eigen fixtures against actual WASM. */
+/** Run the independently generated dense fixtures against actual WASM. */
 export async function runChecks(Matrix, fixtures, onProgress = () => {}) {
   if (!Array.isArray(fixtures) || fixtures.length === 0 || fixtures.length > 500) throw new RangeError("expected a bounded, nonempty fixture array");
   const checks = [];
@@ -222,17 +268,19 @@ export async function runChecks(Matrix, fixtures, onProgress = () => {}) {
     const check = { name: String(fixture.name), passed: false };
     let a, b, result;
     try {
-      if (!OPERATIONS.has(fixture.op) && !["triangular", "solve", "solve_cholesky", "least_squares", "rcond", "pseudoinverse", "solve_ridge", "solve_minimum_norm", "spectral_diagnostics"].includes(fixture.op)) throw new Error("fixture has an unsupported operation");
+      if (!OPERATIONS.has(fixture.op) && !["triangular", "svd", "svd_one_sweep", "solve", "solve_cholesky", "least_squares", "rcond", "pseudoinverse", "solve_ridge", "solve_minimum_norm", "spectral_diagnostics"].includes(fixture.op)) throw new Error("fixture has an unsupported operation");
       if (typeof fixture.invalid !== "boolean") throw new Error("fixture invalid flag must be boolean");
       a = new Matrix(fixture.a.rows, fixture.a.cols, fixture.a.values);
       if (fixture.b !== null && fixture.b !== undefined) b = new Matrix(fixture.b.rows, fixture.b.cols, fixture.b.values);
       if (fixture.invalid) {
         let rejected = false;
         try { result = operation(fixture.op, a, b, fixture.scalar); } catch { rejected = true; }
-        if (!rejected) throw new Error("invalid shape was accepted");
+        if (!rejected) throw new Error("invalid request was accepted");
       } else {
         result = operation(fixture.op, a, b, fixture.scalar);
-        if (fixture.op === "eigen_general") {
+        if (fixture.op === "svd" || fixture.op === "svd_one_sweep") {
+          assertSvdResult(result, fixture.a, fixture.spectrum);
+        } else if (fixture.op === "eigen_general") {
           assertGeneralEigenResult(generalEigenObject(result,Matrix),fixture.a,fixture.expected_complex_eigenvalues,fixture.spectrum_scale,fixture.componentwise);
         } else if (fixture.op === "eigen_symmetric") {
           assertEigenResult(eigenObject(result, Matrix), fixture.a, fixture.expected_eigenvalues);
@@ -253,6 +301,7 @@ export async function runChecks(Matrix, fixtures, onProgress = () => {}) {
       if (result instanceof Matrix) result.dispose();
       if (result?.vectors instanceof Matrix) result.vectors.dispose();
       result?.vectorsReal?.dispose(); result?.vectorsImag?.dispose();
+      result?.u?.dispose?.(); result?.vt?.dispose?.();
       a?.dispose(); b?.dispose();
     }
     checks.push(check);
