@@ -63,7 +63,11 @@ export function sparseRun(args:string[]){
    const extra=op==='gmres'?r as GMRESResult:undefined;
    return [['converged','iteration_limit','breakdown','nonfinite','stagnation'].indexOf(r.reason),r.iterations,r.residuals.length,...r.x,...r.residuals,...(extra?[...extra.estimatedResiduals,extra.restarts.length,...extra.restarts]:[]),...r.iterates.flat()];
   };
-  if(!iters){const values=compute();return {rows:1,cols:values.length,values};}
+  if(!iters){
+   const values=compute();
+   if(!values.every(Number.isFinite))throw new Error('nonfinite sparse result');
+   return {rows:1,cols:values.length,values};
+  }
   for(let i=0;i<3;i++)compute();let checksum=0;const start=process.hrtime.bigint();
   for(let i=0;i<iters;i++)for(const x of compute())checksum+=x;
   const elapsed_ns=Number(process.hrtime.bigint()-start);if(!Number.isFinite(checksum))throw new Error('nonfinite benchmark checksum');

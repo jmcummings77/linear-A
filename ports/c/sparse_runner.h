@@ -217,7 +217,14 @@ static int sparse_cli(int argc,char **argv){
             m_cg_free(&result);
 #endif
         }
-        if(!iterations){if(strcmp(op,"cg")&&strcmp(op,"gmres")){printf("{\"rows\":1,\"cols\":%zu,\"values\":[",out.rows*out.cols);for(size_t i=0;i<out.rows*out.cols;i++)printf("%s%.17g",i?",":"",out.values[i]);puts("]}");}else{print_matrix(&out);puts("");}}
+        if(!iterations){
+            /* Validate the entire packed row before writing even the JSON prefix. */
+            size_t length=out.rows*out.cols;
+            for(size_t i=0;i<length;i++)if(!isfinite(out.values[i]))fail("nonfinite sparse result");
+            printf("{\"rows\":1,\"cols\":%zu,\"values\":[",length);
+            for(size_t i=0;i<length;i++)printf("%s%.17g",i?",":"",out.values[i]);
+            puts("]}");
+        }
         else if(run>=3)for(size_t i=0;i<out.rows*out.cols;i++)checksum+=out.values[i];
         m_free(&out);
     }

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { Matrix } from "./matrix.js";
+import { fileURLToPath } from "node:url";
+import { CSRMatrix, Matrix } from "./matrix.js";
 import "./vector.test.js";
 
 function permutationDeterminant(values: number[], size: number): number {
@@ -98,6 +99,23 @@ test("eigen runner exports both eigenpair arrays and consumes the analytic workl
   const expected = 2 * ([1, 2, 3].reduce((sum, k) => sum + k * (2 - 2 * Math.cos(k * Math.PI / 4)), 0) + 3);
   near(result.checksum, expected, 1e-9);
   assert.ok(result.elapsed_ns > 0);
+});
+
+test("sparse solvers report overflowing residuals but the CLI rejects them before writing JSON", () => {
+  const a = new CSRMatrix(2, 2, [0, 1, 2], [0, 1], [1, 1]);
+  const b = [1.7e308, 1.7e308];
+  const runner = fileURLToPath(new URL("runner.js", import.meta.url));
+  for (const op of ["cg", "gmres"]) {
+    const result = op === "cg" ? a.conjugateGradient(b) : a.gmres(b, { restart: 2 });
+    assert.equal(result.reason, "nonfinite");
+    assert.equal(result.residuals[0], Infinity);
+    const args = [runner, "sparse", op, "2", "2", "2", "0", "1e-8", "0", "4", "0", "1"];
+    if (op === "gmres") args.push("2");
+    const response = spawnSync(process.execPath, args, { input: "0 1 2 0 1 1 1 1.7e308 1.7e308", encoding: "utf8" });
+    assert.equal(response.status, 1);
+    assert.equal(response.stdout, "");
+    assert.match(response.stderr, /nonfinite sparse result/i);
+  }
 });
 
 test("rectangular arithmetic, independent storage, identity", () => {
